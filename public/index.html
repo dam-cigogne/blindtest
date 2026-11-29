@@ -520,7 +520,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-11-29-09h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
+const APP_V = "2026-11-29-10h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
 function appVersionCheck(p) {
   if (!p || !p.app || p.app === APP_V || S.appWarned) return;
   const r = S.sess && S.sess.role;
@@ -2885,13 +2885,27 @@ function tabEquipes(v) {
     '<div class="row"><input type="number" id="nTeams" min="1" max="60" inputmode="numeric" value="' + (teams.length || 8) + '" style="width:90px;flex:none"><span class="grow">équipes ou joueurs</span><button class="btn alt" id="bEmpty">➕ Créer</button></div></div></div>';
   const tot = teams.reduce((a, t) => a + t.members.length, 0), sz = teams.map((t) => t.members.length), lo = Math.min(...sz), hi = Math.max(...sz);
   h += '<div class="card"><h3>3. Les équipes (' + teams.length + ")</h3>" + (teams.length && tot ? '<div class="tsum"><span><b>' + teams.length + "</b> équipe" + (teams.length > 1 ? "s" : "") + "</span><span><b>" + (lo === hi ? lo : lo + " à " + hi) + "</b> pers. par équipe</span><span><b>" + tot + "</b> inscrit" + (tot > 1 ? "s" : "") + " au total</span></div>" : "") + (teams.length ? '<p class="muted small">Touchez une personne pour la déplacer. Vous pouvez renommer les équipes.</p>' : '<p class="muted">Pas encore d\'équipes.</p>') +
-    teams.map((t, ti) => '<div class="tcard"><div class="hd"><span data-tph="' + t.id + '" title="Photo de l\'équipe">' + avHtml(S.pub, t.id) + "</span><b>N°" + t.id + '</b><input class="tn" data-ti="' + ti + '" value="' + esc(t.name) + '" maxlength="40"><span class="chip">' + esc(t.code) + '</span></div><div class="mems">' +
+    teams.map((t, ti) => '<div class="tcard"><div class="hd"><span data-tph="' + t.id + '" title="Photo de l\'équipe">' + avHtml(S.pub, t.id) + "</span><b>N°" + t.id + '</b><input class="tn" data-ti="' + ti + '" value="' + esc(t.name) + '" maxlength="40"><span class="chip">' + esc(t.code) + '</span><button class="btn ghost sm" data-tdel="' + t.id + '" title="Supprimer cette équipe" style="flex:none;padding:6px 9px">🗑</button></div><div class="mems">' +
       t.members.map((m, mi) => '<button class="mem" data-ti="' + ti + '" data-mi="' + mi + '">' + esc(m) + "</button>").join("") +
-      '<button class="mem" data-add="' + ti + '" style="border-style:dashed">+ ajouter</button></div><div class="muted small" style="margin-top:6px">' + plural(t.members.length, "personne") + "</div></div>").join("") + "</div>";
+      '<button class="mem" data-add="' + ti + '" style="border-style:dashed">+ ajouter</button></div><div class="muted small" style="margin-top:6px">' + plural(t.members.length, "personne") + "</div></div>").join("") +
+    (teams.length ? '<button class="btn alt big" id="bAddT" style="margin-top:10px">➕ Ajouter une équipe</button><p class="muted small">Ajouter ou supprimer une équipe ne touche pas aux autres : leurs QR codes et leurs feuilles imprimées restent bons.</p>' : "") + "</div>";
   const locked = !!S.draft.teamsLocked && teams.length > 0;
   h = (teams.length ? '<div class="card ' + (locked ? "lockc" : "") + '"><div class="row" style="align-items:center;margin:0"><span class="grow" style="flex:1">' + (locked ? "🔒 <b>Équipes verrouillées</b><br><span class=\"muted small\">Tirage, création et déplacements bloqués : les QR codes imprimés restent justes. Vous pouvez encore ajouter une personne.</span>" : "🔓 Équipes modifiables<br><span class=\"muted small\">Verrouillez-les une fois les feuilles imprimées.</span>") + '</span><button class="btn ' + (locked ? "ghost" : "ok") + ' sm keep" id="bLock">' + (locked ? "🔓 Déverrouiller" : "🔒 Verrouiller") + "</button></div></div>" : "") + h;
   v.innerHTML = h;
   if ($("#bLock")) $("#bLock").onclick = () => lockTeams(!locked);
+  // ➕ / 🗑 une équipe à la fois (sans refaire le tirage, possible même équipes verrouillées)
+  const flush = async () => { for (let i = 0; i < 40 && S.saving; i++) await new Promise((r) => setTimeout(r, 100)); };
+  if ($("#bAddT")) $("#bAddT").onclick = async () => {
+    const n = await ask("Nom de la nouvelle équipe (ou du joueur)", { placeholder: "Laissez vide pour « Équipe N »" });
+    if (n === null) return;
+    await flush(); const r = await liveTeam("add", { name: n });
+    if (r && r.team) { toast("✓ « " + r.team.name + " » ajoutée (N°" + r.team.id + ")"); liveQr(r.team); }
+  };
+  $$("[data-tdel]", v).forEach((b) => (b.onclick = async () => {
+    const t = teams.find((x) => x.id === Number(b.dataset.tdel)); if (!t) return;
+    if (!(await confirmBox("Supprimer l'équipe N°" + t.id + " « " + esc(t.name) + " »" + (t.members.length ? " (" + plural(t.members.length, "personne") + ")" : "") + " ? Les autres équipes ne changent pas.", "Supprimer", true))) return;
+    await flush(); if (await liveTeam("del", { id: t.id })) toast("Équipe supprimée");
+  }));
   if (locked) {
     ["bDraw", "bEmpty", "dVal", "nTeams"].forEach((id) => { const e = $("#" + id); if (e) e.disabled = true; });
     $$(".tcard .mem:not([data-add]), .tcard .tn", v).forEach((e) => (e.disabled = true));
