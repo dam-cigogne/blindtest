@@ -10,7 +10,7 @@ const json = (o, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-const APP_V = "2026-11-29-21h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
+const APP_V = "2026-11-29-22h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
 const defaultSetup = () => ({
   name: "Blind test",
   codes: { anim: null, dj: null },
@@ -884,6 +884,12 @@ export class Soiree extends DurableObject {
       const list = (await this.ctx.storage.get("mlib")) || [];
       const ms = cleanManches(Array.isArray(body.manches) ? body.manches : [body.manche]).filter((m) => m.songs.length);
       if (!ms.length) return json({ error: "manche vide" }, 400);
+      if (body.combo) { // 🎛 combo = programme complet (toutes les manches, dans l'ordre)
+        if (list.length >= 80) return json({ error: "80 éléments maximum : supprimez-en" }, 409);
+        list.unshift({ id: "c" + Date.now().toString(36), name: clip(body.name, 60) || "Mon combo", savedAt: Date.now(), combo: true, manches: ms });
+        await this.ctx.storage.put("mlib", list);
+        return json({ ok: true, n: ms.length });
+      }
       if (list.length + ms.length > 80) return json({ error: "80 manches maximum : supprimez-en" }, 409);
       ms.forEach((m, i) => list.unshift({ id: "m" + Date.now().toString(36) + i, name: clip(ms.length === 1 && body.name ? body.name : m.title, 60), savedAt: Date.now(), manche: m }));
       await this.ctx.storage.put("mlib", list);

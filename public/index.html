@@ -536,7 +536,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-11-29-21h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
+const APP_V = "2026-11-29-22h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
 function appVersionCheck(p) {
   if (!p || !p.app || p.app === APP_V || S.appWarned) return;
   const r = S.sess && S.sess.role;
@@ -3389,7 +3389,7 @@ function tabManches(v) {
   if (!S.mOpen) S.mOpen = new Set();
   const ml = !!st.mLock && !isLocked();
   let h = lockBanner() + (ml ? '<div class="lock keep">🔒 <b>Manches verrouillées</b> : rien ne peut être modifié par erreur. <button class="btn ghost sm keep" id="mUnlock">🔓 Déverrouiller</button></div>' : "") + '<div class="card"><b>' + plural(M.length, "manche") + " · " + plural(nS, "morceau", "morceaux") + "</b> · durée estimée ≈ " + dur + " min" +
-    '<div class="row"><button class="btn ok sm keep" id="mSaveP">💾 Enregistrer la partie</button>' + (isLocked() ? "" : (ml ? "" : '<button class="btn ghost sm keep" id="mLockB">🔒 Verrouiller les manches</button>')) + '<button class="btn alt sm keep" id="mLib">📚 Mes manches</button>' +
+    '<div class="row"><button class="btn ok sm keep" id="mSaveP">💾 Enregistrer la partie</button>' + (isLocked() ? "" : (ml ? "" : '<button class="btn ghost sm keep" id="mLockB">🔒 Verrouiller les manches</button>')) + '<button class="btn sm keep" id="mCombo">🎛 Garder en combo</button><button class="btn alt sm keep" id="mLib">📚 Mes combos &amp; manches</button>' +
     '<button class="btn ghost sm keep" id="mOpenAll">' + (M.length && M.every((m) => S.mOpen.has(m)) ? "▴ Tout replier" : "▾ Tout déplier") + "</button></div>" +
     '<details class="mtools"' + (S.mTools || !M.length ? " open" : "") + '><summary>🛠 Ajouter une manche, packs, playlist, extraits, durée</summary>' + durHtml(st) + '<div class="row"><button class="btn alt sm" id="mAdd">+ Ajouter une manche</button><button class="btn sm" id="mPack">🎲 Créer un pack au hasard</button><button class="btn ghost sm" id="mDef">↺ Pack par défaut (8 manches)</button><button class="btn ghost sm" id="mKids">🧒 Pack enfants 10-16 ans</button><button class="btn ghost sm keep" id="mCopy">📋 Copier la playlist</button><button class="btn ghost sm keep" id="mChk">🔊 Vérifier les extraits</button></div></details>' +
     '<p class="muted small">Touchez une manche pour l\'ouvrir. Glissez ☰ avec le doigt pour changer l\'ordre. Dans une manche : choisissez un style puis « 🎲 Tirer au sort », ▶ pour écouter, ✏️ pour modifier, ⭐ pour la garder dans « Mes manches ».</p></div>';
@@ -3517,6 +3517,12 @@ function tabManches(v) {
   on("mLockB", async () => { if (!(await confirmBox("Verrouiller les manches ?<br>Plus aucun tirage, suppression ou modification possible par erreur (vous pouvez toujours écouter). Déverrouillable à tout moment.", "🔒 Verrouiller"))) return; S.draft.mLock = true; saveDraft(true); tabManches(v); toast("🔒 Manches verrouillées"); });
   on("mUnlock", () => { S.draft.mLock = false; saveDraft(true); tabManches(v); toast("🔓 Manches déverrouillées"); });
   on("mLib", () => mlibOpen(v));
+  on("mCombo", async () => {
+    const cur = S.draft.manches.filter((m) => m.songs.length); if (!cur.length) return toast("Aucune manche à garder");
+    const name = await ask("🎛 Garder en combo", { value: S.draft.name && S.draft.name !== "Blind test" ? S.draft.name : "Mon combo", help: "Le programme complet (" + plural(cur.length, "manche") + ", dans l'ordre) : à ressortir d'un coup dans une nouvelle partie avec 📚 Mes combos → 📂 Utiliser.", ok: "Garder" });
+    if (!name) return;
+    try { await api("/mlib", { method: "POST", body: { manches: cur, combo: true, name } }); toast("🎛 Combo « " + name + " » gardé (" + plural(cur.length, "manche") + ")", 3000); } catch (e) { toast(e.message, 3500); }
+  });
   on("mOpenAll", () => { const all = M.length && M.every((m) => S.mOpen.has(m)); if (all) S.mOpen.clear(); else M.forEach((m) => S.mOpen.add(m)); tabManches(v); });
   if (!isLocked() && !ml) mDrag(v);
   else $$(".grip", v).forEach((g) => g.classList.add("off"));
@@ -3584,30 +3590,56 @@ async function shareJson(obj, fname) {
 const fnameOf = (s) => String(s || "manches").replace(/[^\w\u00C0-\u017F -]+/g, "").trim().replace(/\s+/g, "-").slice(0, 40) || "manches";
 async function mlibOpen(v) {
   let r; try { r = await api("/mlib"); } catch (e) { return toast(e.message); }
-  const L = r.mlib, locked = isLocked() || !!S.draft.mLock;
+  const all = r.mlib, C = all.filter((x) => x.combo), L = all.filter((x) => !x.combo), locked = isLocked() || !!S.draft.mLock;
   const d = (t) => new Date(t).toLocaleDateString("fr-FR");
   const styleOf = (m) => { const th = themeById(m.theme); return isDz(m.theme) ? "🌐 " + (m.dz || "Deezer") : th ? th.title : "Libre"; };
-  openModal('<h3>📚 Mes manches</h3><p class="muted small">Vos manches gardées avec ⭐ : remettez-les dans une partie, ou envoyez-les à des amis (fichier à ouvrir dans leur appli Blind test → 📚 Mes manches → 📥 Importer).</p>' +
-    '<div class="row"><label class="btn alt sm">📥 Importer un fichier<input type="file" id="mlImp" accept=".json,application/json" hidden></label><button class="btn ghost sm" id="mlAllS">⭐ Garder toutes les manches de la partie</button><button class="btn ghost sm" id="mlAllX">📤 Partager toutes les manches de la partie</button></div>' +
-    (locked ? '<p class="small" style="color:var(--warn)">🔒 Manches verrouillées ou partie en cours : « Ajouter à la partie » est désactivé.</p>' : "") +
-    '<div class="list">' + (L.length ? L.map((x) => '<div class="tcard"><b>' + esc(x.name) + (x.manche.mult > 1 ? ' <span class="chip warn">×' + x.manche.mult + "</span>" : "") + '</b><div class="muted small">' + esc(styleOf(x.manche)) + " · " + plural(x.manche.songs.length, "morceau", "morceaux") + " · gardée le " + d(x.savedAt) + '</div><div class="muted small">' + x.manche.songs.slice(0, 5).map((s) => esc(s.t)).join(" · ") + (x.manche.songs.length > 5 ? " …" : "") + '</div><div class="row"><button class="btn sm" data-mla="' + x.id + '"' + (locked ? " disabled" : "") + '>➕ Ajouter à la partie</button><button class="btn ghost sm" data-mls="' + x.id + '">📤 Partager</button><button class="btn ghost sm" data-mld="' + x.id + '">🗑</button></div></div>').join("") : '<p class="muted">Aucune manche gardée pour l\'instant : ouvrez une manche et touchez ⭐.</p>') + "</div>" +
+  const nSongs = (ms) => ms.reduce((a, m) => a + m.songs.length, 0);
+  const cur = S.draft.manches.filter((m) => m.songs.length);
+  openModal('<h3>📚 Mes combos & manches</h3>' +
+    '<div class="card" style="background:var(--bg2)"><b>🎛 Mes combos</b><p class="muted small">Un combo = votre programme complet (toutes les manches, dans l\'ordre). Ressortez-le d\'un coup dans une nouvelle partie, sans toucher aux équipes.</p>' +
+    '<button class="btn ok" id="mlCombo"' + (cur.length ? "" : " disabled") + '>💾 Garder les ' + plural(cur.length, "manche") + " actuelles comme combo</button>" +
+    '<div class="list">' + (C.length ? C.map((x) => '<div class="tcard"><b>🎛 ' + esc(x.name) + '</b><div class="muted small">' + plural(x.manches.length, "manche") + " · " + plural(nSongs(x.manches), "morceau", "morceaux") + " · gardé le " + d(x.savedAt) + '</div><div class="muted small">' + x.manches.map((m, k) => (k + 1) + ". " + esc(m.title)).join(" · ") + '</div><div class="row"><button class="btn sm" data-cu="' + x.id + '"' + (locked ? " disabled" : "") + '>📂 Utiliser (remplace les manches)</button><button class="btn ghost sm" data-ca="' + x.id + '"' + (locked ? " disabled" : "") + '>➕ Ajouter à la suite</button><button class="btn ghost sm" data-cs="' + x.id + '">📤 Partager</button><button class="btn ghost sm" data-cd="' + x.id + '">🗑</button></div></div>').join("") : '<p class="muted small">Aucun combo pour l\'instant.</p>') + "</div></div>" +
+    '<div class="card" style="background:var(--bg2)"><b>⭐ Mes manches</b><p class="muted small">Les manches gardées une par une avec ⭐ (dans une manche ouverte).</p>' +
+    '<div class="list">' + (L.length ? L.map((x) => '<div class="tcard"><b>' + esc(x.name) + (x.manche.mult > 1 ? ' <span class="chip warn">×' + x.manche.mult + "</span>" : "") + '</b><div class="muted small">' + esc(styleOf(x.manche)) + " · " + plural(x.manche.songs.length, "morceau", "morceaux") + " · gardée le " + d(x.savedAt) + '</div><div class="muted small">' + x.manche.songs.slice(0, 5).map((s) => esc(s.t)).join(" · ") + (x.manche.songs.length > 5 ? " …" : "") + '</div><div class="row"><button class="btn sm" data-mla="' + x.id + '"' + (locked ? " disabled" : "") + '>➕ Ajouter à la partie</button><button class="btn ghost sm" data-mls="' + x.id + '">📤 Partager</button><button class="btn ghost sm" data-mld="' + x.id + '">🗑</button></div></div>').join("") : '<p class="muted small">Aucune manche gardée.</p>') + "</div></div>" +
+    (locked ? '<p class="small" style="color:var(--warn)">🔒 Manches verrouillées ou partie en cours : « Utiliser » et « Ajouter » sont désactivés. Déverrouillez d\'abord (bannière de l\'onglet Manches).</p>' : "") +
+    '<div class="row"><label class="btn alt sm">📥 Importer un fichier (d\'un ami)<input type="file" id="mlImp" accept=".json,application/json" hidden></label></div>' +
     '<div class="row end"><button class="btn" id="mlX">Fermer</button></div>', (b) => {
+    const refresh = () => { if (S.tab === "manches") tabManches(v); };
     $("#mlX", b).onclick = closeModal;
+    $("#mlCombo", b).onclick = async () => {
+      const name = await ask("🎛 Nom du combo", { value: S.draft.name && S.draft.name !== "Blind test" ? S.draft.name : "Mon combo", help: plural(cur.length, "manche") + " gardées dans l'ordre : " + cur.map((m) => esc(m.title)).join(", "), ok: "Garder" });
+      if (!name) return mlibOpen(v);
+      try { await api("/mlib", { method: "POST", body: { manches: cur, combo: true, name } }); toast("🎛 Combo « " + name + " » gardé"); } catch (e) { toast(e.message, 3500); }
+      mlibOpen(v);
+    };
+    $$("[data-cu]", b).forEach((x) => (x.onclick = async () => {
+      const it = C.find((y) => y.id === x.dataset.cu);
+      if (!(await confirmBox("Utiliser le combo « " + esc(it.name) + " » ?<br>Les " + plural(S.draft.manches.length, "manche") + " actuelles seront remplacées par ses " + plural(it.manches.length, "manche") + ". Les équipes ne changent pas.", "📂 Utiliser"))) return mlibOpen(v);
+      S.draft.manches = clone(it.manches); S.mOpen = new Set(); saveDraft(true); refresh(); toast("📂 Combo « " + it.name + " » chargé : " + plural(it.manches.length, "manche"), 3000);
+    }));
+    $$("[data-ca]", b).forEach((x) => (x.onclick = () => {
+      const it = C.find((y) => y.id === x.dataset.ca); const n0 = S.draft.manches.length;
+      S.draft.manches = S.draft.manches.concat(clone(it.manches)); saveDraft(true); closeModal(); refresh(); toast("➕ " + plural(it.manches.length, "manche") + " ajoutée" + (it.manches.length > 1 ? "s" : "") + " après la manche " + n0, 3000);
+    }));
+    $$("[data-cs]", b).forEach((x) => (x.onclick = () => { const it = C.find((y) => y.id === x.dataset.cs); shareJson({ app: "blindtest-manches", v: 1, combo: true, name: it.name, manches: it.manches }, "combo-" + fnameOf(it.name) + ".json"); }));
+    $$("[data-cd]", b).forEach((x) => (x.onclick = async () => { const it = C.find((y) => y.id === x.dataset.cd); if (!(await confirmBox("Supprimer le combo « " + esc(it.name) + " » ?", "Supprimer", true))) return mlibOpen(v); try { await api("/mlib/delete", { method: "POST", body: { id: it.id } }); } catch (e) { toast(e.message); } mlibOpen(v); }));
     $$("[data-mla]", b).forEach((x) => (x.onclick = () => {
       const it = L.find((y) => y.id === x.dataset.mla); const nm = clone(it.manche); nm.title = nm.title || it.name;
-      S.draft.manches.push(nm); S.mOpen && S.mOpen.add(nm); saveDraft(true); closeModal(); if (S.tab === "manches") tabManches(v); toast("➕ « " + it.name + " » ajoutée en manche " + S.draft.manches.length);
+      S.draft.manches.push(nm); S.mOpen && S.mOpen.add(nm); saveDraft(true); closeModal(); refresh(); toast("➕ « " + it.name + " » ajoutée en manche " + S.draft.manches.length);
     }));
     $$("[data-mls]", b).forEach((x) => (x.onclick = () => { const it = L.find((y) => y.id === x.dataset.mls); shareJson({ app: "blindtest-manches", v: 1, manches: [Object.assign(clone(it.manche), { title: it.name })] }, "manche-" + fnameOf(it.name) + ".json"); }));
     $$("[data-mld]", b).forEach((x) => (x.onclick = async () => { const it = L.find((y) => y.id === x.dataset.mld); if (!(await confirmBox("Supprimer « " + esc(it.name) + " » de Mes manches ?", "Supprimer", true))) return mlibOpen(v); try { await api("/mlib/delete", { method: "POST", body: { id: it.id } }); } catch (e) { toast(e.message); } mlibOpen(v); }));
-    $("#mlAllS", b).onclick = async () => { const ms = S.draft.manches.filter((m) => m.songs.length); if (!ms.length) return toast("Aucune manche à garder"); try { await api("/mlib", { method: "POST", body: { manches: ms } }); toast("⭐ " + plural(ms.length, "manche") + " gardée" + (ms.length > 1 ? "s" : "")); mlibOpen(v); } catch (e) { toast(e.message, 3500); } };
-    $("#mlAllX", b).onclick = () => shareJson({ app: "blindtest-manches", v: 1, manches: S.draft.manches }, "manches-" + fnameOf(S.draft.name) + ".json");
     $("#mlImp", b).onchange = (e) => {
       const f = e.target.files[0]; if (!f) return; const fr = new FileReader();
       fr.onload = async () => {
-        let ms = null;
-        try { const o = JSON.parse(fr.result); ms = Array.isArray(o.manches) ? o.manches : o.manche ? [o.manche] : null; } catch (x) {}
+        let o = null, ms = null;
+        try { o = JSON.parse(fr.result); ms = Array.isArray(o.manches) ? o.manches : o.manche ? [o.manche] : null; } catch (x) {}
         if (!ms || !ms.length) return toast("Ce fichier ne contient pas de manche Blind test", 3500);
-        try { const rr = await api("/mlib", { method: "POST", body: { manches: ms } }); toast("📥 " + plural(rr.n, "manche") + " importée" + (rr.n > 1 ? "s" : "") + " dans Mes manches"); mlibOpen(v); } catch (x) { toast(x.message, 3500); }
+        const asCombo = ms.length > 1; // plusieurs manches = un combo
+        try {
+          const rr = await api("/mlib", { method: "POST", body: asCombo ? { manches: ms, combo: true, name: o.name || f.name.replace(/\.json$/i, "").replace(/^combo-|^manches-/, "").replace(/-/g, " ") } : { manches: ms } });
+          toast(asCombo ? "📥 Combo de " + plural(rr.n, "manche") + " importé" : "📥 Manche importée dans Mes manches", 3000); mlibOpen(v);
+        } catch (x) { toast(x.message, 3500); }
       };
       fr.readAsText(f);
     };
