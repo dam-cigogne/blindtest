@@ -272,6 +272,10 @@ ol.pl{padding-left:22px;margin:6px 0}ol.pl li{margin:5px 0}ol.pl li.done{opacity
 .mcard.open{border-color:var(--alt)}
 .mtools{margin:8px 0 0}.mtools summary{cursor:pointer;color:var(--mu);font-size:.92rem;padding:6px 0}
 .mrow,.mcard .mh{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}.mcard.press{transform:scale(.98);border-color:var(--pri);transition:transform .5s ease,border-color .5s}
+.mcard.sel .mrow{padding:4px 0}.ck{width:30px;height:30px;flex:0 0 30px;border-radius:50%;border:2px solid var(--mu);display:flex;align-items:center;justify-content:center;font-weight:900;margin:0 6px;cursor:pointer}
+.mcard.sel.on{border-color:var(--pri);background:rgba(255,79,163,.12)}.mcard.sel.on .ck{background:var(--pri);border-color:var(--pri);color:#fff}
+#mSelBar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--card);border-top:2px solid var(--pri);padding:10px 12px calc(10px + env(safe-area-inset-bottom));box-shadow:0 -8px 24px rgba(0,0,0,.5)}
+#mSelBar .sbt{display:flex;align-items:center;gap:8px;margin-bottom:8px}#mSelBar .sbt b{flex:1}#mSelBar .sbb{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #printRoot{display:none}
 #verBar{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:98;background:var(--ok);color:#06281c;font-weight:800;text-align:center;padding:14px;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.5);cursor:pointer}
 body.printing #verBar{display:none}
@@ -537,7 +541,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-11-29-23h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
+const APP_V = "2026-11-30-00h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
 function appVersionCheck(p) {
   if (!p || !p.app || p.app === APP_V || S.appWarned) return;
   const r = S.sess && S.sess.role;
@@ -2126,6 +2130,7 @@ function renderTab() {
   const v = $("#view"); if (!v || !S.data || !S.draft) return;
   const f = { jeu: tabJeu, equipes: tabEquipes, manches: tabManches, distrib: tabDistrib, scores: tabScores, reglages: tabReglages }[S.tab] || tabJeu;
   S.tick = null; v.oninput = null; v.onchange = null; v.onclick = null;
+  if (S.tab !== "manches") { S.mSelMode = false; const sb = $("#mSelBar"); if (sb) sb.remove(); v.style.paddingBottom = ""; }
   f(v);
   // 🏆 Classement à tout moment (dès qu'une manche est publiée), même en pleine manche
   const G = S.data && S.data.game;
@@ -3391,11 +3396,16 @@ function tabManches(v) {
   const ml = !!st.mLock && !isLocked();
   let h = lockBanner() + (ml ? '<div class="lock keep">🔒 <b>Manches verrouillées</b> : rien ne peut être modifié par erreur. <button class="btn ghost sm keep" id="mUnlock">🔓 Déverrouiller</button></div>' : "") + '<div class="card"><b>' + plural(M.length, "manche") + " · " + plural(nS, "morceau", "morceaux") + "</b> · durée estimée ≈ " + dur + " min" +
     '<div class="row"><button class="btn ok sm keep" id="mSaveP">💾 Enregistrer la partie</button>' + (isLocked() ? "" : (ml ? "" : '<button class="btn ghost sm keep" id="mLockB">🔒 Verrouiller les manches</button>')) + '<button class="btn sm keep" id="mCombo">🎛 Garder en combo</button><button class="btn alt sm keep" id="mLib">📚 Mes combos &amp; manches</button>' +
-    '<button class="btn ghost sm keep" id="mOpenAll">' + (M.length && M.every((m) => S.mOpen.has(m)) ? "▴ Tout replier" : "▾ Tout déplier") + "</button></div>" +
+    '<button class="btn ghost sm keep" id="mSelB">☑ Sélectionner</button><button class="btn ghost sm keep" id="mOpenAll">' + (M.length && M.every((m) => S.mOpen.has(m)) ? "▴ Tout replier" : "▾ Tout déplier") + "</button></div>" +
     '<details class="mtools"' + (S.mTools || !M.length ? " open" : "") + '><summary>🛠 Ajouter une manche, packs, playlist, extraits, durée</summary>' + durHtml(st) + '<div class="row"><button class="btn alt sm" id="mAdd">+ Ajouter une manche</button><button class="btn sm" id="mPack">🎲 Créer un pack au hasard</button><button class="btn ghost sm" id="mDef">↺ Pack par défaut (8 manches)</button><button class="btn ghost sm" id="mKids">🧒 Pack enfants 10-16 ans</button><button class="btn ghost sm keep" id="mCopy">📋 Copier la playlist</button><button class="btn ghost sm keep" id="mChk">🔊 Vérifier les extraits</button></div></details>' +
     '<p class="muted small">Touchez une manche pour l\'ouvrir. Glissez ☰ avec le doigt pour changer l\'ordre. Dans une manche : choisissez un style puis « 🎲 Tirer au sort », ▶ pour écouter, ✏️ pour modifier, ⭐ pour la garder dans « Mes manches ».</p></div>';
   M.forEach((m, i) => {
     const th = themeById(m.theme), sty = isDz(m.theme) ? "🌐 " + (m.dz || "Deezer") : th ? th.title : "Libre";
+    if (S.mSelMode) {
+      const on = S.mSel.has(m);
+      h += '<div class="mcard fold sel' + (on ? " on" : "") + '" data-m="' + i + '"><div class="mrow"><span class="ck keep" data-a="sel">' + (on ? "✓" : "") + '</span><div class="mtx keep" data-a="sel"><b>' + (i + 1) + " · " + esc(m.title || "Manche " + (i + 1)) + (m.mult > 1 ? ' <span class="chip warn">×' + m.mult + "</span>" : "") + '</b><span class="muted small">' + esc(sty) + " · " + plural(m.songs.length, "morceau", "morceaux") + "</span></div></div></div>";
+      return;
+    }
     if (!S.mOpen.has(m)) {
       h += '<div class="mcard fold" data-m="' + i + '"><div class="mrow"><span class="grip keep" data-grip="' + i + '" title="Glisser pour déplacer">☰</span><div class="mtx keep" data-a="tog"><b>' + (i + 1) + " · " + esc(m.title || "Manche " + (i + 1)) + (m.mult > 1 ? ' <span class="chip warn">×' + m.mult + "</span>" : "") + '</b><span class="muted small">' + esc(sty) + " · " + plural(m.songs.length, "morceau", "morceaux") + '</span></div><button class="btn ghost sm keep" data-a="tog" aria-label="Ouvrir">▾</button></div></div>';
       return;
@@ -3477,6 +3487,7 @@ function tabManches(v) {
   v.onclick = async (e) => {
     const b = e.target.closest("[data-a]"); if (!b || (b.disabled && b.dataset.a !== "edit")) return;
     const c = b.closest(".mcard"); const i = Number(c.dataset.m); const m = S.draft.manches[i]; const a = b.dataset.a;
+    if (a === "sel") { if (S.mSel.has(m)) S.mSel.delete(m); else S.mSel.add(m); const y = pgY(); tabManches(v); keepScroll(y); return; }
     if (a === "tog" && S.lpBlock && Date.now() - S.lpBlock < 800) return;
     if (a === "tog") { if (S.mOpen.has(m)) S.mOpen.delete(m); else S.mOpen.add(m); const y = pgY(); tabManches(v); keepScroll(y); return; }
     if (a === "msave") return mlibSave(m);
@@ -3526,6 +3537,10 @@ function tabManches(v) {
     try { await api("/mlib", { method: "POST", body: { manches: cur, combo: true, name } }); toast("🎛 Combo « " + name + " » gardé (" + plural(cur.length, "manche") + ")", 3000); } catch (e) { toast(e.message, 3500); }
   });
   on("mOpenAll", () => { const all = M.length && M.every((m) => S.mOpen.has(m)); if (all) S.mOpen.clear(); else M.forEach((m) => S.mOpen.add(m)); tabManches(v); });
+  if (!S.mSel) S.mSel = new Set();
+  on("mSelB", () => { S.mSelMode = true; S.mSel = new Set(); tabManches(v); });
+  if (S.mSelMode) { v.style.paddingBottom = "190px"; mSelBar(v, ml); return; }
+  const ob = $("#mSelBar"); if (ob) ob.remove(); v.style.paddingBottom = "";
   mLongPress(v, ml);
   if (!isLocked() && !ml) mDrag(v);
   else $$(".grip", v).forEach((g) => g.classList.add("off"));
@@ -3549,13 +3564,37 @@ function mLongPress(v, ml) {
     row.addEventListener("contextmenu", (e) => { if (e.target.closest("input,select")) return; e.preventDefault(); fire(); });
   });
 }
+// ☑ Sélection de plusieurs manches : supprimer / garder / combo / dupliquer d'un coup
+function mSelBar(v, ml) {
+  let bar = $("#mSelBar"); if (!bar) { bar = document.createElement("div"); bar.id = "mSelBar"; document.body.appendChild(bar); }
+  const M = S.draft.manches, sel = M.filter((m) => S.mSel.has(m)), n = sel.length, lk = isLocked() || ml;
+  bar.innerHTML = '<div class="sbt"><b>' + (n ? n + " sélectionnée" + (n > 1 ? "s" : "") : "Touchez les manches") + '</b><button class="btn ghost sm" id="sbAll">' + (n === M.length ? "Aucune" : "Toutes") + '</button><button class="btn ghost sm" id="sbX">✕ Terminer</button></div>' +
+    '<div class="sbb"><button class="btn ko sm" id="sbDel"' + (!n || lk ? " disabled" : "") + '>🗑 Supprimer</button><button class="btn ghost sm" id="sbDup"' + (!n || lk ? " disabled" : "") + '>📄 Dupliquer</button><button class="btn ghost sm" id="sbKeep"' + (!n ? " disabled" : "") + '>⭐ Garder</button><button class="btn ok sm" id="sbCombo"' + (!n ? " disabled" : "") + ">🎛 Combo</button></div>" +
+    (lk ? '<div class="muted small">🔒 Verrouillé : supprimer / dupliquer désactivés</div>' : "");
+  const done = () => { S.mSelMode = false; S.mSel = new Set(); bar.remove(); tabManches(v); };
+  $("#sbX", bar).onclick = done;
+  $("#sbAll", bar).onclick = () => { if (n === M.length) S.mSel = new Set(); else S.mSel = new Set(M); tabManches(v); };
+  $("#sbDel", bar).onclick = async () => {
+    if (!(await confirmBox("Supprimer " + plural(n, "manche") + " ?<br>" + sel.map((m) => "• " + esc(m.title)).join("<br>"), "🗑 Supprimer " + n, true))) return;
+    S.draft.manches = M.filter((m) => !S.mSel.has(m)); saveDraft(true); toast("🗑 " + plural(n, "manche") + " supprimée" + (n > 1 ? "s" : "")); done();
+  };
+  $("#sbDup", bar).onclick = () => { const out = []; M.forEach((m) => { out.push(m); if (S.mSel.has(m)) { const c = clone(m); c.title = (m.title || "Manche") + " (copie)"; out.push(c); } }); S.draft.manches = out; saveDraft(true); toast("📄 " + plural(n, "manche") + " dupliquée" + (n > 1 ? "s" : "")); done(); };
+  $("#sbKeep", bar).onclick = async () => { const ms = sel.filter((m) => m.songs.length); if (!ms.length) return toast("Manches vides"); try { await api("/mlib", { method: "POST", body: { manches: ms } }); toast("⭐ " + plural(ms.length, "manche") + " gardée" + (ms.length > 1 ? "s" : "") + " dans Mes manches"); done(); } catch (e) { toast(e.message, 3500); } };
+  $("#sbCombo", bar).onclick = async () => {
+    const ms = sel.filter((m) => m.songs.length); if (!ms.length) return toast("Manches vides");
+    const name = await ask("🎛 Garder en combo", { value: "Mon combo", help: plural(ms.length, "manche") + " dans l'ordre : " + ms.map((m) => esc(m.title)).join(", "), ok: "Garder" });
+    if (!name) return;
+    try { await api("/mlib", { method: "POST", body: { manches: ms, combo: true, name } }); toast("🎛 Combo « " + name + " » gardé"); done(); } catch (e) { toast(e.message, 3500); }
+  };
+}
 function mMenu(v, i, ml) {
   const M = S.draft.manches, m = M[i]; if (!m) return;
   const lk = isLocked() || ml;
   openModal("<h3>" + (i + 1) + " · " + esc(m.title || "Manche " + (i + 1)) + '</h3><p class="muted small">' + plural(m.songs.length, "morceau", "morceaux") + (m.mult > 1 ? " · points ×" + m.mult : "") + "</p>" +
     (lk ? '<p class="small" style="color:var(--warn)">🔒 Manches verrouillées' + (isLocked() ? " (partie en cours)" : "") + " : suppression et duplication désactivées.</p>" : "") +
-    '<div class="list"><button class="btn ko" id="mmDel"' + (lk ? " disabled" : "") + '>🗑 Supprimer la manche</button><button class="btn ghost" id="mmDup"' + (lk ? " disabled" : "") + '>📄 Dupliquer</button><button class="btn ghost" id="mmKeep">⭐ Garder dans Mes manches</button><button class="btn ghost" id="mmOpen">' + (S.mOpen && S.mOpen.has(m) ? "▴ Replier" : "▾ Ouvrir") + '</button></div><div class="row end"><button class="btn" id="mmX">Annuler</button></div>', (b) => {
+    '<div class="list"><button class="btn ko" id="mmDel"' + (lk ? " disabled" : "") + '>🗑 Supprimer la manche</button><button class="btn ghost" id="mmDup"' + (lk ? " disabled" : "") + '>📄 Dupliquer</button><button class="btn ghost" id="mmKeep">⭐ Garder dans Mes manches</button><button class="btn ghost" id="mmSel">☑ Sélectionner plusieurs</button><button class="btn ghost" id="mmOpen">' + (S.mOpen && S.mOpen.has(m) ? "▴ Replier" : "▾ Ouvrir") + '</button></div><div class="row end"><button class="btn" id="mmX">Annuler</button></div>', (b) => {
     $("#mmX", b).onclick = closeModal;
+    $("#mmSel", b).onclick = () => { closeModal(); S.mSelMode = true; S.mSel = new Set([m]); tabManches(v); };
     $("#mmOpen", b).onclick = () => { closeModal(); if (S.mOpen.has(m)) S.mOpen.delete(m); else S.mOpen.add(m); tabManches(v); };
     $("#mmKeep", b).onclick = () => { closeModal(); mlibSave(m); };
     $("#mmDup", b).onclick = () => { closeModal(); const c = clone(m); c.title = (m.title || "Manche") + " (copie)"; M.splice(i + 1, 0, c); saveDraft(true); tabManches(v); toast("📄 Manche dupliquée en " + (i + 2) + (i + 2 === 1 ? "re" : "e") + " position"); };
