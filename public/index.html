@@ -307,6 +307,7 @@ body.essai .top{padding-top:10px}
 <div id="modal"></div>
 <div id="toast"></div>
 <div id="net" title="Connexion perdue"></div>
+<div id="sndBan" style="display:none;position:fixed;left:50%;bottom:3vh;transform:translateX(-50%);z-index:80;background:#ff9f1a;color:#2b1a00;font-weight:800;font-size:2vw;padding:1vw 2.5vw;border-radius:1vw;white-space:nowrap;box-shadow:0 .5vw 2vw rgba(0,0,0,.5)">🔊 Cliquez une fois sur l'écran pour activer le son</div>
 <div id="printRoot"></div>
 <script src="library.js"></script>
 <script src="qrcode.js"></script>
@@ -520,7 +521,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-11-29-10h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
+const APP_V = "2026-11-29-11h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
 function appVersionCheck(p) {
   if (!p || !p.app || p.app === APP_V || S.appWarned) return;
   const r = S.sess && S.sess.role;
@@ -636,6 +637,7 @@ function onData() {
   else if (r === "screen") renderScreen($("#app"));
   else if (r === "anim") updAnim();
   sonoSync();
+  scrSoundBanner();
   appVersionCheck(S.pub);
 }
 
@@ -892,11 +894,11 @@ function renderDJ(app) {
     $("#djPlay").onclick = async () => {
       const s = d.songs[p.k];
       if (p.started && phase().ph !== "done") { if (!(await confirmBox("L'extrait est déjà en cours. Relancer la musique et le chrono ?", "Relancer"))) return; }
-      sonoLocal(); pvGo(s, p.extractSec);
+      if (!scrOn()) { sonoLocal(); pvGo(s, p.extractSec); }
       act("play")();
     };
     $("#djNext").onclick = () => { pvStop(); act("next")(); }; $("#djPrev").onclick = () => { pvStop(); act("prev")(); };
-    $("#djStop").onclick = pvStop;
+    $("#djStop").onclick = () => { pvStop(); if (scrOn()) act("cut")(); };
     if ($("#djSono")) $("#djSono").onchange = (e) => { LS.set("bt_sono", e.target.checked); S.lastSig = ""; renderDJ(app); };
     $("#djAud").onchange = (e) => { LS.set("bt_audio", e.target.checked); if (!e.target.checked) pvStop(); S.lastSig = ""; renderDJ(app); };
     if ($("#djPv")) pvBind($("#djPv"), d.songs[p.k]);
@@ -1156,9 +1158,14 @@ function pvCheckAll(manches, onChange, onReplace, lockedMsg) {
 
 /* ================= Sono télécommandée ================= */
 // Le téléphone branché à la sono joue l'extrait dès que le chrono est lancé, par lui ou par l'animateur.
-const sonoOn = () => { const r = S.sess && S.sess.role; return audioOn() && (r === "dj" || r === "anim") && LS.get("bt_sono", r === "dj" || (r === "anim" && LS.get("bt_combo", false))); };
+const scrOn = () => !!(S.pub && S.pub.soundScreen); // 📺 le son sort de l'écran géant (HDMI)
+const scrSono = () => !!(S.sess && S.sess.role === "screen" && scrOn());
+const sonoOn = () => { const r = S.sess && S.sess.role; return !scrOn() && audioOn() && (r === "dj" || r === "anim") && LS.get("bt_sono", r === "dj" || (r === "anim" && LS.get("bt_combo", false))); };
+const scrUrl = (p, k) => "/api/scraudio?m=" + p.m + "&k=" + k + "&r=" + p.runId + (ESSAI ? "&essai=1" : "");
 function sonoSync() {
-  const p = S.pub; if (!p || !sonoOn()) return;
+  const p = S.pub; if (!p) return;
+  if (scrSono()) return scrSync(p);
+  if (!sonoOn()) return;
   sfxSync(p);
   { // 📥 préparation : le morceau en cours et le suivant sont téléchargés en entier à l'avance
     const songs0 = (S.data && (S.data.songs || (S.data.setup && S.data.setup.manches[p.m] && S.data.setup.manches[p.m].songs))) || [];
@@ -1182,9 +1189,37 @@ function sonoSync() {
   PV.byGame = true;
   pvGo(Object.assign({}, s, { o: (Number(s.o) || 0) + late, d: Math.max(2, p.extractSec - late) }), p.extractSec - late, true);
 }
+// 📺 L'écran géant joue lui-même les extraits (le titre ne lui est jamais envoyé : le serveur fournit directement le son)
+function scrSync(p) {
+  sfxSync(p);
+  const pk = p.runId + ":" + p.m + ":" + p.k;
+  if (p.status === "running" && PV.prepK !== pk) { PV.prepK = pk; const m = p.manches[p.m]; Promise.resolve(pvFetchBlob(scrUrl(p, p.k))).then(() => { if (m && p.k + 1 < m.n) pvFetchBlob(scrUrl(p, p.k + 1)); }); }
+  const key = pk + ":" + (p.started ? p.phaseStart : 0);
+  if (PV.cutSeen === undefined) PV.cutSeen = p.cutAt || 0;
+  else if ((p.cutAt || 0) !== PV.cutSeen) { PV.cutSeen = p.cutAt || 0; if (PV.playing) pvStop(); }
+  if (key === PV.sonoKey) return;
+  const prev = PV.sonoKey; PV.sonoKey = key;
+  if (prev === undefined) return;
+  if (!p.started || p.status !== "running") { if (PV.playing) pvStop(); return; }
+  const el = (Date.now() + S.offset - p.phaseStart) / 1000;
+  if (el > p.extractSec - 1) return;
+  const late = Math.max(0, el), o = ((p.snd && p.snd.o) || 0) + late;
+  if (SFX.bgOn) bgSet(false);
+  const url = scrUrl(p, p.k);
+  pvPlay({ url }, Math.max(2, p.extractSec - late), () => { delete PVB.map[url]; return Promise.resolve({ url }); }, o);
+}
+// Écran géant : on tente d'activer le son tout seul (appli TV : OK) ; sinon un bandeau demande un clic
+function scrSoundBanner() {
+  const b = $("#sndBan"); if (!b) return;
+  const on = scrSono();
+  if (on && !S.scrTry) { S.scrTry = 1; pvUnlock(); sfxUnlock(); }
+  if (!on) S.scrTry = 0;
+  b.style.display = on && !PV.unlocked ? "block" : "none";
+}
 // appelé quand ce téléphone lance lui-même l'extrait
 function sonoLocal() { PV.localKey = 1; PV.localAt = Date.now(); PV.byGame = true; }
 function sonoToggle(id) {
+  if (scrOn()) return '<p class="small" style="margin:6px 0">📺 <b>Le son sort de l\'écran géant</b> (réglage de l\'animateur) : ce téléphone sert de télécommande.</p>';
   return '<label class="row small" style="margin:6px 0"><input type="checkbox" id="' + id + '" style="width:auto"' + (LS.get("bt_sono", S.sess && S.sess.role === "dj") ? " checked" : "") + "><span style='flex:1'>📻 Ce téléphone est branché à la sono : il joue l'extrait dès que l'animateur lance le chrono</span></label>" +
     (!PV.unlocked ? '<p class="small" style="color:#ff9f1a">👆 Touchez l\'écran une fois pour autoriser le son, puis laissez l\'appli ouverte.</p>' : "");
 }
@@ -1581,13 +1616,13 @@ function sfxSync(p) {
 // Envoyer un bruitage (depuis n'importe quel téléphone animateur) : il sort de la sono
 function sfxFire(k) {
   if (sonoOn()) { SFX.localAt[k] = Date.now(); sfxPlay(k); }
-  else if (!SFX.toldDj) { SFX.toldDj = 1; toast("🔈 Son envoyé au téléphone du DJ (pour l'entendre ici : cochez « Les sons sortent de CE téléphone »)", 4500); }
+  else if (!SFX.toldDj && !scrOn()) { SFX.toldDj = 1; toast("🔈 Son envoyé au téléphone du DJ (pour l'entendre ici : cochez « Les sons sortent de CE téléphone »)", 4500); }
   return api("/game", { method: "POST", body: { action: "sfx", k } }).catch(() => {});
 }
 function sfxPanel(mode) {
   const p = S.pub || {}, bg = Object.assign({ on: false, vol: 0.35 }, p.bgm || {}); if (bg.k === "doux") bg.k = "tubes";
   return '<div class="card sfxc"><h3>🔊 Bruitages & ambiance</h3>' +
-    '<label class="row sfxhere"><input type="checkbox" id="sfxHere" style="width:auto"' + (sonoOn() ? " checked" : "") + '><span style="flex:1">📻 <b>Les sons sortent de CE téléphone</b>' + (sonoOn() ? " ✓ (branchez-le à la sono)" : (mode === "dj" ? "" : " – sinon ils partent vers le téléphone du DJ")) + "</span></label>" +
+    (scrOn() ? '<p class="small sfxhere">📺 <b>Les sons sortent de l\'écran géant</b> (Réglages → Son)</p>' : '<label class="row sfxhere"><input type="checkbox" id="sfxHere" style="width:auto"' + (sonoOn() ? " checked" : "") + '><span style="flex:1">📻 <b>Les sons sortent de CE téléphone</b>' + (sonoOn() ? " ✓ (branchez-le à la sono)" : (mode === "dj" ? "" : " – sinon ils partent vers le téléphone du DJ")) + "</span></label>") +
     '<div class="sfxg">' + SFXL.map(([k, e, l]) => '<button data-sfx="' + k + '"><span>' + e + "</span>" + l + "</button>").join("") + "</div>" +
     '<div class="bgrow"><button class="btn ' + (bg.on ? "ok" : "") + '" id="bgOn">' + (bg.on ? "🎶 Ambiance en cours – couper" : "🎶 Musique d'ambiance (pour les annonces)") + "</button>" +
     '<div class="bgks">' + BGS.map(([k, l]) => '<button class="btn sm ' + ((bg.k || "tubes") === k ? "" : "ghost") + '" data-bgk="' + k + '">' + l + "</button>").join("") + "</div>" +
@@ -2099,6 +2134,7 @@ function tabJeu(v) {
     h += '<div class="card"><h3>Avant de commencer</h3>' + durHtml(S.draft || st) + '<ul class="check">' +
       '<li class="' + (okT ? "ok" : "") + '">' + (okT ? "✓" : "✗") + " Équipes : " + st.teams.length + (okT ? "" : " (onglet Équipes)") + "</li>" +
       '<li class="' + (okM ? "ok" : "") + '">' + (okM ? "✓" : "✗") + " Manches : " + st.manches.length + " (" + nS + " morceaux)</li>" +
+      '<li class="ok">' + (st.soundScreen ? "📺 Son : sort de l'écran géant (tous les téléphones = télécommandes)" : "📻 Son : sort du téléphone coché « Les sons sortent de CE téléphone »") + "</li>" +
       (() => { const k = checkState(st); const cls = k.st === "ok" ? "ok" : "";
         const txt = k.st === "ok" ? "Extraits vérifiés : " + k.c.ok + " / " + k.n + " OK" : k.st === "warn" ? "Extraits vérifiés : " + k.c.ok + " ✓ · " + k.c.w + " ⚠️ à écouter" : k.st === "bad" ? "Extraits vérifiés : " + k.c.b + " ✗ illisible(s) à remplacer" : k.st === "old" ? "Extraits à revérifier (morceaux modifiés depuis)" : "Extraits pas encore vérifiés (" + k.n + " morceaux)";
         return '<li class="' + cls + '">' + (k.st === "ok" ? "✓" : k.st === "warn" ? "⚠️" : "✗") + " " + txt + (k.st !== "ok" ? ' <button class="btn alt sm" id="gChk" style="margin-left:6px">🔊 Vérifier maintenant</button>' : ' <button class="btn ghost sm" id="gChk" style="margin-left:6px">Revérifier</button>') + "</li>"; })() +
@@ -2179,7 +2215,7 @@ function tabJeu(v) {
   v.innerHTML = h;
   const on = (id, fn) => { const e = $("#" + id); if (e) e.onclick = fn; };
   const combo = LS.get("bt_combo", false);
-  on("gPlay", async () => { if (d.pub.started && phase().ph !== "done" && !(await confirmBox("Le chrono tourne déjà. Le relancer ?", "Relancer"))) return; if (combo) { sonoLocal(); pvGo(song, p.extractSec); } gameAct("play"); });
+  on("gPlay", async () => { if (d.pub.started && phase().ph !== "done" && !(await confirmBox("Le chrono tourne déjà. Le relancer ?", "Relancer"))) return; if (combo && !scrOn()) { sonoLocal(); pvGo(song, p.extractSec); } gameAct("play"); });
   on("gNext", () => { pvStop(); gameAct("next"); }); on("gPrev", () => { pvStop(); gameAct("prev"); });
   on("aStop", pvStop);
   on("aCut", () => gameAct("cut").then(() => toast("⏹ Demande envoyée à la sono du DJ")));
@@ -3463,6 +3499,7 @@ function tabReglages(v) {
     '<div class="card keep"><h3>🧠 Morceaux déjà joués</h3><p class="small">' + plural(((S.data && S.data.played) || []).length, "morceau joué", "morceaux joués") + ' lors des parties précédentes. Au tirage au sort, l\'appli prend d\'abord des morceaux jamais joués.</p><button class="btn ghost" id="rPlayed">🧹 Oublier l\'historique</button></div>' +
     '<div class="card keep"><h3>Codes d\'accès</h3><div class="row"><span class="grow">Code animateur : <b>' + esc(st.codes.anim) + '</b></span><button class="btn ghost sm" id="rCA">Changer</button></div>' +
     '<div class="row"><span class="grow">Code DJ : <b>' + (st.codes.dj ? esc(st.codes.dj) : '<span style="color:var(--ko)">non défini</span>') + '</b></span><button class="btn ghost sm" id="rCD">' + (st.codes.dj ? "Changer" : "Définir") + "</button></div></div>" +
+    '<div class="card keep" id="sndCard"><h3>🔈 Son</h3><label class="row"><input type="checkbox" id="rSS" style="width:auto"' + (st.soundScreen ? " checked" : "") + '><span style="flex:1">📺 <b>Le son sort de l\'écran géant</b> (extraits, bruitages, ambiance) : par le câble HDMI du dongle TV ou de l\'ordinateur, vers le vidéoprojecteur ou la télé.</span></label><p class="muted small">Plus besoin de brancher un téléphone à la sono : tous les téléphones deviennent des télécommandes. Sinon, le son sort du téléphone coché « 📻 Les sons sortent de CE téléphone ». Sur un ordinateur ou le navigateur du vidéoprojecteur, cliquez une fois sur l\'écran géant pour autoriser le son (l\'appli TV n\'en a pas besoin).</p></div>' +
     '<div class="card keep"><h3>Noms d\'équipe</h3><label class="row"><input type="checkbox" id="rTN" style="width:auto"' + (st.teamNames !== false ? " checked" : "") + '> Les chefs d\'équipe choisissent leur nom sur leur téléphone (avant le début de la partie)</label><p class="muted small">Sinon, les noms tirés au sort (modifiables dans Équipes) sont gardés.</p></div>' +
     '<div class="card keep"><h3>Barème et chrono</h3><div class="row"><label class="grow">Points pour le titre<input type="number" id="rPT" min="0" max="10" value="' + st.scoring.title + '"></label><label class="grow">Points pour l\'artiste<input type="number" id="rPA" min="0" max="10" value="' + st.scoring.artist + "\"></label></div>" +
     '<div class="row"><label class="grow">Durée de l\'extrait (s)<input type="number" id="rEx" min="5" max="90" value="' + st.extractSec + '"></label><label class="grow">Silence pour écrire (s)<input type="number" id="rAn" min="3" max="90" value="' + st.answerSec + '"></label></div>' +
@@ -3485,6 +3522,7 @@ function tabReglages(v) {
   num("rEx", (x) => (st.extractSec = Math.max(5, Math.min(90, x || 10))));
   num("rAn", (x) => (st.answerSec = Math.max(3, Math.min(90, x || 15))));
   $("#rTN").onchange = (e) => { st.teamNames = e.target.checked; partialSave({ teamNames: st.teamNames }); };
+  $("#rSS").onchange = (e) => { st.soundScreen = e.target.checked; partialSave({ soundScreen: st.soundScreen }); toast(st.soundScreen ? "📺 Le son sortira de l'écran géant" : "📻 Le son sortira du téléphone de la sono"); };
   const setCode = async (kind) => {
     const c = await ask(kind === "anim" ? "Nouveau code animateur" : "Code du DJ", { numeric: true, type: "tel", help: "3 à 12 caractères (4 chiffres conseillés). Notez-le bien !" });
     if (c == null) return; if (c.length < 3) return toast("3 caractères minimum");

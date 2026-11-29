@@ -10,7 +10,7 @@ const json = (o, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-const APP_V = "2026-11-29-10h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
+const APP_V = "2026-11-29-11h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
 const defaultSetup = () => ({
   name: "Blind test",
   codes: { anim: null, dj: null },
@@ -164,6 +164,22 @@ export default {
     if (url.pathname === "/api/preview") return preview(url);
     if (url.pathname === "/api/audio") return audio(request, url);
     if (url.pathname === "/api/dzpl") return dzPlaylists(url);
+    if (url.pathname.startsWith("/api/internal")) return new Response("introuvable", { status: 404 });
+    if (url.pathname === "/api/scraudio") {
+      const stub = env.SOIREE.get(env.SOIREE.idFromName(url.searchParams.get("essai") === "1" ? "essai" : "main"));
+      const m = Number(url.searchParams.get("m")), k = Number(url.searchParams.get("k"));
+      const r = await stub.fetch(new Request(url.origin + "/api/internal/scrsong?m=" + m + "&k=" + k));
+      if (!r.ok) return new Response("indisponible", { status: 404 });
+      const x = await r.json();
+      let pv = x.pv;
+      if (!pv) {
+        const u = new URL(url.origin + "/api/preview"); u.searchParams.set("q", x.t + " " + x.a); u.searchParams.set("t", x.t); u.searchParams.set("a", x.a);
+        const it = ((await (await preview(u)).json()).items || [])[0];
+        if (!it) return new Response("extrait introuvable", { status: 404 });
+        pv = { s: it.s, id: it.id };
+      }
+      return audio(request, new URL(url.origin + "/api/audio?s=" + pv.s + "&id=" + pv.id));
+    }
     if (url.pathname.startsWith("/api/")) {
       // Mode essai : une partie séparée, la vraie soirée n'est jamais touchée
       const name = request.headers.get("x-essai") === "1" || ((url.pathname === "/api/photo" || url.pathname === "/api/podbg") && url.searchParams.get("essai") === "1") ? "essai" : "main";
@@ -331,6 +347,9 @@ export class Soiree extends DurableObject {
         teams: setup.teams.map((t) => ({ id: t.id, name: t.name, code: t.code, url: (setup.baseUrl || this.origin || "") + "/?t=" + t.id + "&c=" + encodeURIComponent(t.code) + (this.essai ? "&essai=1" : "") })),
       } : null,
       teamNames: setup.teamNames !== false,
+      // 📺 le son (extraits, bruitages, ambiance) sort de l'écran géant (HDMI) au lieu du téléphone de la sono
+      soundScreen: !!setup.soundScreen,
+      snd: (() => { const c = game.status === "running" && setup.manches[game.m] && setup.manches[game.m].songs[game.k]; return c ? { o: Number(c.o) || 0, d: Number(c.d) || 0 } : null; })(),
       sfxSet: setup.sfxSet || {},
       podbg: this.podbg ? this.podbg.v : 0,
       service: setup.service || "",
@@ -384,6 +403,14 @@ export class Soiree extends DurableObject {
 
     // ---- public
     if (path === "/public" && method === "GET") return json({ pub: this.pub() });
+    // Morceau à jouer par l'écran géant (appel interne seulement : /api/internal est bloqué de l'extérieur)
+    if (path === "/internal/scrsong" && method === "GET") {
+      const g = this.game, m = Number(url.searchParams.get("m")), k = Number(url.searchParams.get("k"));
+      if (!this.setup.soundScreen || g.status !== "running" || m !== g.m || (k !== g.k && k !== g.k + 1)) return json({ error: "non" }, 404);
+      const sg = this.setup.manches[m] && this.setup.manches[m].songs[k];
+      if (!sg) return json({ error: "non" }, 404);
+      return json({ t: sg.t, a: sg.a, pv: sg.pv || null });
+    }
 
     if (path === "/login" && method === "POST") {
       const r = this.auth(body.role, String(body.code || "").trim(), Number(body.teamId || 0));
@@ -554,6 +581,7 @@ export class Soiree extends DurableObject {
         };
       }
       if (typeof s.teamNames === "boolean") this.setup.teamNames = s.teamNames;
+      if (typeof s.soundScreen === "boolean") this.setup.soundScreen = s.soundScreen;
       if (s.sfxSet && typeof s.sfxSet === "object") { // vrais bruitages choisis par l'animateur
         const o = {};
         Object.keys(s.sfxSet).slice(0, 12).forEach((k) => { const x = s.sfxSet[k]; if (/^[a-z]{2,10}$/.test(k) && x && /^(dz|it)$/.test(x.s) && /^\d+$/.test(String(x.id))) o[k] = { s: x.s, id: String(x.id), t: clip(x.t, 120), o: Math.max(0, Math.min(25, Number(x.o) || 0)), d: Math.max(1, Math.min(15, Number(x.d) || 6)) }; });
