@@ -10,7 +10,7 @@ const json = (o, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-const APP_V = "2026-11-29-12h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
+const APP_V = "2026-11-29-20h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
 const defaultSetup = () => ({
   name: "Blind test",
   codes: { anim: null, dj: null },
@@ -193,6 +193,23 @@ export default {
 const clip = (s, n) => String(s == null ? "" : s).slice(0, n);
 const cleanPv = (p) => (p && (p.s === "it" || p.s === "dz") && /^\d{1,15}$/.test(String(p.id)) ? { s: p.s, id: String(p.id), t: clip(p.t, 100), a: clip(p.a, 100) } : undefined);
 const cleanList = (a) => (Array.isArray(a) ? a.map((x) => clip(x, 80)).filter(Boolean).slice(0, 12) : []);
+
+// Nettoyage des manches (partagé : réglages, bibliothèque de manches)
+function cleanManches(arr) {
+  return (arr || []).filter((m) => m && typeof m === "object").slice(0, 30).map((m, i) => ({
+    title: clip(m.title, 60) || "Manche " + (i + 1),
+    mult: Math.max(1, Math.min(5, Number(m.mult) || 1)),
+    label2: clip(m.label2, 40) || "Artiste",
+    theme: clip(m.theme, 24),
+    dz: clip(m.dz, 80),
+    amb: m.amb && m.amb.t ? { t: clip(m.amb.t, 100), a: clip(m.amb.a, 100) } : null,
+    songs: (Array.isArray(m.songs) ? m.songs : []).slice(0, 20).map((x) => ({
+      t: clip(x.t, 100), a: clip(x.a, 100), h: clip(x.h, 80), at: cleanList(x.at), aa: cleanList(x.aa), pv: cleanPv(x.pv),
+      o: Math.max(0, Math.min(28, Math.round(Number(x.o) || 0))) || undefined,
+      d: x.d ? Math.max(3, Math.min(30, Math.round(Number(x.d)))) : undefined,
+    })),
+  }));
+}
 
 export class Soiree extends DurableObject {
   constructor(ctx, env) {
@@ -602,6 +619,9 @@ export class Soiree extends DurableObject {
       if (s.extractSec) this.setup.extractSec = Math.max(5, Math.min(90, Number(s.extractSec) || 15));
       if (s.answerSec) this.setup.answerSec = Math.max(3, Math.min(90, Number(s.answerSec) || 15));
       if (!partial || this.game.status !== "running") {
+        if (typeof s.mLock === "boolean") this.setup.mLock = s.mLock;
+        // manches verrouillées : on ignore toute modification (sauf si on déverrouille dans le même envoi)
+        if (Array.isArray(s.manches) && this.setup.mLock && s.mLock !== false && JSON.stringify(cleanManches(s.manches)) !== JSON.stringify(this.setup.manches)) return json({ error: "Manches verrouillées : touchez 🔓 Déverrouiller (onglet Manches)" }, 409);
         if (typeof s.teamsLocked === "boolean") this.setup.teamsLocked = s.teamsLocked;
         // équipes verrouillées : on refuse tout changement de numéros / codes (QR codes déjà imprimés)
         const sameCodes = (a, b) => a.length === b.length && a.every((t, i) => String(t.code).toUpperCase() === String((b[i] || {}).code || "").toUpperCase());
@@ -615,24 +635,7 @@ export class Soiree extends DurableObject {
           }));
         }
         if (Array.isArray(s.manches)) {
-          this.setup.manches = s.manches.slice(0, 30).map((m, i) => ({
-            title: clip(m.title, 60) || "Manche " + (i + 1),
-            mult: Math.max(1, Math.min(5, Number(m.mult) || 1)),
-            label2: clip(m.label2, 40) || "Artiste",
-            theme: clip(m.theme, 24),
-            dz: clip(m.dz, 80),
-            amb: m.amb && m.amb.t ? { t: clip(m.amb.t, 100), a: clip(m.amb.a, 100) } : null, // morceau d'ambiance choisi pour la correction
-            songs: (m.songs || []).slice(0, 20).map((x) => ({
-              t: clip(x.t, 100),
-              a: clip(x.a, 100),
-              h: clip(x.h, 80),
-              at: cleanList(x.at),
-              aa: cleanList(x.aa),
-              pv: cleanPv(x.pv),
-              o: Math.max(0, Math.min(28, Math.round(Number(x.o) || 0))) || undefined,
-              d: x.d ? Math.max(3, Math.min(30, Math.round(Number(x.d)))) : undefined,
-            })),
-          }));
+          this.setup.manches = cleanManches(s.manches);
         }
       }
       await this.save("setup");
@@ -871,6 +874,28 @@ export class Soiree extends DurableObject {
       await this.save("setup");
       return json({ ok: true, id });
     }
+    // 📚 Mes manches enregistrées (réutilisables d'une partie à l'autre, partageables par fichier)
+    if (path === "/mlib" && method === "GET") {
+      if (who !== "anim") return json({ error: "non autorisé" }, 401);
+      return json({ mlib: (await this.ctx.storage.get("mlib")) || [] });
+    }
+    if (path === "/mlib" && method === "POST") {
+      if (who !== "anim") return json({ error: "non autorisé" }, 401);
+      const list = (await this.ctx.storage.get("mlib")) || [];
+      const ms = cleanManches(Array.isArray(body.manches) ? body.manches : [body.manche]).filter((m) => m.songs.length);
+      if (!ms.length) return json({ error: "manche vide" }, 400);
+      if (list.length + ms.length > 80) return json({ error: "80 manches maximum : supprimez-en" }, 409);
+      ms.forEach((m, i) => list.unshift({ id: "m" + Date.now().toString(36) + i, name: clip(ms.length === 1 && body.name ? body.name : m.title, 60), savedAt: Date.now(), manche: m }));
+      await this.ctx.storage.put("mlib", list);
+      return json({ ok: true, n: ms.length });
+    }
+    if (path === "/mlib/delete" && method === "POST") {
+      if (who !== "anim") return json({ error: "non autorisé" }, 401);
+      const list = ((await this.ctx.storage.get("mlib")) || []).filter((x) => x.id !== body.id);
+      await this.ctx.storage.put("mlib", list);
+      return json({ ok: true });
+    }
+
     if (path === "/saves/load" && method === "POST") {
       if (who !== "anim") return json({ error: "non autorisé" }, 401);
       if (this.game.status === "running") return json({ error: "une partie est en cours : remettez-la à zéro d'abord" }, 409);

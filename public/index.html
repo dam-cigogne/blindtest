@@ -266,6 +266,11 @@ ol.pl{padding-left:22px;margin:6px 0}ol.pl li{margin:5px 0}ol.pl li.done{opacity
 .lvt td{padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top;word-break:break-word}.lvt td.lvn{font-weight:700;width:30%}
 .lvt td.lv{border-left:4px solid transparent}.lvt td.ok{border-left-color:var(--ok);background:rgba(46,204,143,.12)}.lvt td.doubt{border-left-color:var(--warn);background:rgba(255,178,56,.14)}.lvt td.ko{border-left-color:var(--ko);background:rgba(255,90,90,.12)}
 .lvt td[data-lv]{cursor:pointer}
+.mcard.fold{padding:4px 8px}.mrow{display:flex;align-items:center;gap:8px}.mtx{flex:1;display:flex;flex-direction:column;cursor:pointer;padding:6px 0;min-width:0}.mtx b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.grip{touch-action:none;cursor:grab;font-size:1.35rem;line-height:1;padding:10px 8px;user-select:none;-webkit-user-select:none;color:var(--mu)}.grip.off{opacity:.25;cursor:default}
+.mcard{transition:transform .15s ease}.mcard.drag{transition:none;position:relative;z-index:6;box-shadow:0 10px 28px rgba(0,0,0,.55);border-color:var(--pri);background:var(--card)}
+.mcard.open{border-color:var(--alt)}
+.mtools{margin:8px 0 0}.mtools summary{cursor:pointer;color:var(--mu);font-size:.92rem;padding:6px 0}
 #printRoot{display:none}
 #verBar{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:98;background:var(--ok);color:#06281c;font-weight:800;text-align:center;padding:14px;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.5);cursor:pointer}
 body.printing #verBar{display:none}
@@ -531,7 +536,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-11-29-12h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
+const APP_V = "2026-11-29-20h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
 function appVersionCheck(p) {
   if (!p || !p.app || p.app === APP_V || S.appWarned) return;
   const r = S.sess && S.sess.role;
@@ -3328,7 +3333,7 @@ async function replaceSong(v, i, j) {
 }
 // Fenêtre de modification d'un morceau
 function editSong(i, j, v, isNew) {
-  const m = S.draft.manches[i], s = m.songs[j], ro = isLocked();
+  const m = S.draft.manches[i], s = m.songs[j], ro = isLocked() || !!S.draft.mLock;
   const l2 = esc((m.label2 || "Artiste").toLowerCase());
   const y0 = pgY(); S.manY = y0;
   openModal('<h3>' + (isNew ? "➕ Nouveau morceau" : "✏️ Morceau " + (j + 1)) + " – Manche " + (i + 1) + "</h3>" + (ro ? '<div class="lock">🔒 Partie en cours : lecture seule.</div>' : "") +
@@ -3373,11 +3378,20 @@ function tabManches(v) {
   const dur = Math.round((nS * (st.extractSec + st.answerSec + 6) + M.length * 90) / 60);
   const thOpts = (m) => '<option value="">Libre (je tape mes morceaux)</option>' + LIB.themes.map((t) => '<option value="' + t.id + '"' + (t.id === m.theme ? " selected" : "") + ">" + esc(t.title) + " (" + t.songs.length + ")</option>").join("") +
     (isDz(m.theme) ? '<option value="' + esc(m.theme) + '" selected>🌐 Deezer : ' + esc(m.dz || "playlist") + "</option>" : "") + '<option value="__dz">🌐 Playlist Deezer (des milliers de morceaux)…</option>';
-  let h = lockBanner() + '<div class="card"><b>' + plural(M.length, "manche") + " · " + plural(nS, "morceau", "morceaux") + "</b> · durée estimée ≈ " + dur + " min" +
-    durHtml(st) + '<div class="row"><button class="btn alt sm" id="mAdd">+ Ajouter une manche</button><button class="btn sm" id="mPack">🎲 Créer un pack au hasard</button><button class="btn ghost sm" id="mDef">↺ Pack par défaut (8 manches)</button><button class="btn ghost sm" id="mKids">🧒 Pack enfants 10-16 ans</button><button class="btn ghost sm keep" id="mCopy">📋 Copier la playlist</button><button class="btn ghost sm keep" id="mChk">🔊 Vérifier les extraits</button></div>' +
-    '<p class="muted small">Pour chaque manche : choisissez un style puis « 🎲 Tirer au sort », ou ajoutez vos morceaux. ▶ pour écouter, ✏️ (ou touchez le titre) pour modifier.</p></div>';
+  if (!S.mOpen) S.mOpen = new Set();
+  const ml = !!st.mLock && !isLocked();
+  let h = lockBanner() + (ml ? '<div class="lock keep">🔒 <b>Manches verrouillées</b> : rien ne peut être modifié par erreur. <button class="btn ghost sm keep" id="mUnlock">🔓 Déverrouiller</button></div>' : "") + '<div class="card"><b>' + plural(M.length, "manche") + " · " + plural(nS, "morceau", "morceaux") + "</b> · durée estimée ≈ " + dur + " min" +
+    '<div class="row"><button class="btn ok sm keep" id="mSaveP">💾 Enregistrer la partie</button>' + (isLocked() ? "" : (ml ? "" : '<button class="btn ghost sm keep" id="mLockB">🔒 Verrouiller les manches</button>')) + '<button class="btn alt sm keep" id="mLib">📚 Mes manches</button>' +
+    '<button class="btn ghost sm keep" id="mOpenAll">' + (M.length && M.every((m) => S.mOpen.has(m)) ? "▴ Tout replier" : "▾ Tout déplier") + "</button></div>" +
+    '<details class="mtools"' + (S.mTools || !M.length ? " open" : "") + '><summary>🛠 Ajouter une manche, packs, playlist, extraits, durée</summary>' + durHtml(st) + '<div class="row"><button class="btn alt sm" id="mAdd">+ Ajouter une manche</button><button class="btn sm" id="mPack">🎲 Créer un pack au hasard</button><button class="btn ghost sm" id="mDef">↺ Pack par défaut (8 manches)</button><button class="btn ghost sm" id="mKids">🧒 Pack enfants 10-16 ans</button><button class="btn ghost sm keep" id="mCopy">📋 Copier la playlist</button><button class="btn ghost sm keep" id="mChk">🔊 Vérifier les extraits</button></div></details>' +
+    '<p class="muted small">Touchez une manche pour l\'ouvrir. Glissez ☰ avec le doigt pour changer l\'ordre. Dans une manche : choisissez un style puis « 🎲 Tirer au sort », ▶ pour écouter, ✏️ pour modifier, ⭐ pour la garder dans « Mes manches ».</p></div>';
   M.forEach((m, i) => {
-    h += '<div class="mcard" data-m="' + i + '"><div class="mh"><b>Manche ' + (i + 1) + '</b><div class="row" style="margin:0"><button class="btn ghost sm" data-a="up"' + (i === 0 ? " disabled" : "") + '>↑</button><button class="btn ghost sm" data-a="down"' + (i === M.length - 1 ? " disabled" : "") + '>↓</button><button class="btn ghost sm" data-a="delm">🗑</button></div></div>' +
+    const th = themeById(m.theme), sty = isDz(m.theme) ? "🌐 " + (m.dz || "Deezer") : th ? th.title : "Libre";
+    if (!S.mOpen.has(m)) {
+      h += '<div class="mcard fold" data-m="' + i + '"><div class="mrow"><span class="grip keep" data-grip="' + i + '" title="Glisser pour déplacer">☰</span><div class="mtx keep" data-a="tog"><b>' + (i + 1) + " · " + esc(m.title || "Manche " + (i + 1)) + (m.mult > 1 ? ' <span class="chip warn">×' + m.mult + "</span>" : "") + '</b><span class="muted small">' + esc(sty) + " · " + plural(m.songs.length, "morceau", "morceaux") + '</span></div><button class="btn ghost sm keep" data-a="tog" aria-label="Ouvrir">▾</button></div></div>';
+      return;
+    }
+    h += '<div class="mcard open" data-m="' + i + '"><div class="mh"><div class="row" style="margin:0;flex-wrap:nowrap"><span class="grip keep" data-grip="' + i + '" title="Glisser pour déplacer">☰</span><b>Manche ' + (i + 1) + '</b></div><div class="row" style="margin:0"><button class="btn ghost sm keep" data-a="msave" title="Garder dans Mes manches">⭐</button><button class="btn ghost sm" data-a="up"' + (i === 0 ? " disabled" : "") + '>↑</button><button class="btn ghost sm" data-a="down"' + (i === M.length - 1 ? " disabled" : "") + '>↓</button><button class="btn ghost sm" data-a="delm">🗑</button><button class="btn ghost sm keep" data-a="tog" aria-label="Replier">▴</button></div></div>' +
       '<input class="mt" value="' + esc(m.title) + '" placeholder="Titre de la manche" maxlength="60" style="margin-top:6px">' +
       '<div class="row"><select class="msty grow" style="flex:2">' + thOpts(m) + '</select><select class="mmul" style="flex:1">' + [1, 2, 3].map((x) => '<option value="' + x + '"' + (Number(m.mult) === x ? " selected" : "") + ">Points ×" + x + "</option>").join("") + "</select></div>" +
       '<div class="row"><span class="muted small">🎶 Ambiance correction :</span><select class="mamb" style="flex:1">' + tubeOpts(m.amb) + "</select></div>" +
@@ -3415,7 +3429,8 @@ function tabManches(v) {
       const id = $("#nSty", b).value, n = Math.max(1, Math.min(20, Number($("#nNb", b).value) || 5)), th = themeById(id);
       const songs = th ? pickSongs(id, n, usedKeys(-1)) : Array.from({ length: n }, () => ({ t: "", a: "", h: "Refrain", at: [], aa: [] }));
       if (th && songs.length < n) toast("Seulement " + songs.length + " morceaux disponibles dans ce style");
-      S.draft.manches.push({ title: th ? th.title : "Nouvelle manche", mult: 1, label2: th ? th.label2 : "Artiste", theme: id, songs });
+      const nm = { title: th ? th.title : "Nouvelle manche", mult: 1, label2: th ? th.label2 : "Artiste", theme: id, songs };
+      S.draft.manches.push(nm); S.mOpen.add(nm);
       closeModal(); saveDraft(true); tabManches(v);
     };
   });
@@ -3453,6 +3468,8 @@ function tabManches(v) {
   v.onclick = async (e) => {
     const b = e.target.closest("[data-a]"); if (!b || (b.disabled && b.dataset.a !== "edit")) return;
     const c = b.closest(".mcard"); const i = Number(c.dataset.m); const m = S.draft.manches[i]; const a = b.dataset.a;
+    if (a === "tog") { if (S.mOpen.has(m)) S.mOpen.delete(m); else S.mOpen.add(m); const y = pgY(); tabManches(v); keepScroll(y); return; }
+    if (a === "msave") return mlibSave(m);
     if (a === "up" && i > 0) { [M[i - 1], M[i]] = [M[i], M[i - 1]]; }
     else if (a === "down" && i < M.length - 1) { [M[i + 1], M[i]] = [M[i], M[i + 1]]; }
     else if (a === "delm") { if (!(await confirmBox("Supprimer la manche " + (i + 1) + " – " + esc(m.title) + " ?", "Supprimer", true))) return; M.splice(i, 1); }
@@ -3485,8 +3502,108 @@ function tabManches(v) {
     saveDraft(true); tabManches(v);
   };
   lockInputs(v);
+  if (ml) $$("input,select,textarea,button", v).forEach((e) => { if (!e.closest(".keep") && e.dataset.a !== "play" && e.dataset.a !== "edit") e.disabled = true; });
+  const on = (id, fn) => { const e = $("#" + id, v); if (e) e.onclick = fn; };
+  on("mSaveP", saveParty);
+  if ($(".mtools", v)) $(".mtools", v).ontoggle = (e) => { S.mTools = e.target.open; };
+  on("mLockB", async () => { if (!(await confirmBox("Verrouiller les manches ?<br>Plus aucun tirage, suppression ou modification possible par erreur (vous pouvez toujours écouter). Déverrouillable à tout moment.", "🔒 Verrouiller"))) return; S.draft.mLock = true; saveDraft(true); tabManches(v); toast("🔒 Manches verrouillées"); });
+  on("mUnlock", () => { S.draft.mLock = false; saveDraft(true); tabManches(v); toast("🔓 Manches déverrouillées"); });
+  on("mLib", () => mlibOpen(v));
+  on("mOpenAll", () => { const all = M.length && M.every((m) => S.mOpen.has(m)); if (all) S.mOpen.clear(); else M.forEach((m) => S.mOpen.add(m)); tabManches(v); });
+  if (!isLocked() && !ml) mDrag(v);
+  else $$(".grip", v).forEach((g) => g.classList.add("off"));
   fillCovers(v);
   if (keepY) keepScroll(keepY);
+}
+
+// ☰ Glisser-déposer des manches au doigt (souris aussi)
+function mDrag(v) {
+  $$(".grip", v).forEach((g) => (g.onpointerdown = (e) => {
+    if (e.button > 0) return;
+    e.preventDefault();
+    const cards = $$(".mcard", v), card = g.closest(".mcard"), from = Number(card.dataset.m);
+    const rects = cards.map((c) => c.getBoundingClientRect()), r0 = rects[from], y0 = e.clientY;
+    const gap = cards[1] ? Math.max(6, rects[1].top - rects[0].bottom) : 10, hh = r0.height + gap;
+    const mids = rects.map((r) => r.top + r.height / 2);
+    let to = from, moved = false;
+    card.classList.add("drag"); try { g.setPointerCapture(e.pointerId); } catch (x) {}
+    g.onpointermove = (ev) => {
+      const dy = ev.clientY - y0; if (Math.abs(dy) > 4) moved = true;
+      card.style.transform = "translateY(" + dy + "px)";
+      const y = mids[from] + dy; to = 0; mids.forEach((mm, k) => { if (k !== from && mm < y) to++; });
+      cards.forEach((c, k) => { if (k === from) return; let sh = 0; if (from < to && k > from && k <= to) sh = -hh; if (from > to && k >= to && k < from) sh = hh; c.style.transform = sh ? "translateY(" + sh + "px)" : ""; });
+      if (ev.clientY < 90) window.scrollBy(0, -12); else if (ev.clientY > window.innerHeight - 60) window.scrollBy(0, 12);
+    };
+    g.onpointerup = g.onpointercancel = () => {
+      g.onpointermove = g.onpointerup = g.onpointercancel = null;
+      cards.forEach((c) => { c.style.transform = ""; c.classList.remove("drag"); });
+      if (moved && to !== from) { const M = S.draft.manches; const [m] = M.splice(from, 1); M.splice(to, 0, m); saveDraft(true); toast("↕️ Manche placée en " + (to + 1) + (to ? "e" : "re") + " position", 1800); }
+      if (moved) { const y = pgY(); tabManches(v); keepScroll(y); }
+    };
+  }));
+}
+
+// 💾 Enregistrer la partie (équipes + manches + réglages) depuis l'onglet Manches
+function saveParty() {
+  const st = S.draft, lf = st.loadedFrom;
+  const go = async (name, id) => {
+    clearTimeout(sdT);
+    try { await api("/setup", { method: "POST", body: { setup: S.draft, partial: isLocked() } }); await api("/saves", { method: "POST", body: { name, id } }); toast("💾 Partie « " + name + " » enregistrée (Réglages → Mes parties)", 3000); S.draft = null; pollNow(); }
+    catch (e) { toast(e.message, 3500); }
+  };
+  openModal("<h3>💾 Enregistrer la partie</h3><p class=\"muted small\">Équipes, manches et réglages sont gardés en sécurité sur le serveur. Vous pourrez la recharger quand vous voulez (Réglages → Mes parties enregistrées).</p>" +
+    (lf ? '<button class="btn big ok" id="spUpd">💾 Mettre à jour « ' + esc(lf.name) + " »</button><p class=\"muted small center\">ou enregistrer une nouvelle partie :</p>" : "") +
+    '<input id="spName" maxlength="60" placeholder="Nom de la partie (ex. Soirée amicale)" value="' + esc(lf ? "" : st.name || "") + '"><div class="row end"><button class="btn ghost" id="spNo">Annuler</button><button class="btn ' + (lf ? "ghost" : "ok") + '" id="spNew">➕ Nouvelle partie</button></div>', (b) => {
+    $("#spNo", b).onclick = closeModal;
+    if ($("#spUpd", b)) $("#spUpd", b).onclick = () => { closeModal(); go(lf.name, lf.id); };
+    $("#spNew", b).onclick = () => { const n = $("#spName", b).value.trim(); if (!n) return toast("Donnez un nom à la partie"); closeModal(); go(n, null); };
+  });
+}
+
+// 📚 Mes manches : bibliothèque de manches réutilisables (et partageables par fichier)
+async function mlibSave(m) {
+  if (!m.songs.length) return toast("Manche vide : ajoutez d'abord des morceaux");
+  const name = await ask("⭐ Garder cette manche", { value: m.title, help: "Elle ira dans « 📚 Mes manches » : vous pourrez la remettre dans n'importe quelle partie, ou l'envoyer à des amis.", ok: "Garder" });
+  if (!name) return;
+  try { await api("/mlib", { method: "POST", body: { manche: m, name } }); toast("⭐ « " + name + " » gardée dans Mes manches"); } catch (e) { toast(e.message, 3500); }
+}
+async function shareJson(obj, fname) {
+  const blob = new Blob([JSON.stringify(obj, null, 1)], { type: "application/json" }), file = new File([blob], fname, { type: "application/json" });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: fname }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
+  const url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = fname; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+  toast("📤 Fichier « " + fname + " » prêt", 2500);
+}
+const fnameOf = (s) => String(s || "manches").replace(/[^\w\u00C0-\u017F -]+/g, "").trim().replace(/\s+/g, "-").slice(0, 40) || "manches";
+async function mlibOpen(v) {
+  let r; try { r = await api("/mlib"); } catch (e) { return toast(e.message); }
+  const L = r.mlib, locked = isLocked() || !!S.draft.mLock;
+  const d = (t) => new Date(t).toLocaleDateString("fr-FR");
+  const styleOf = (m) => { const th = themeById(m.theme); return isDz(m.theme) ? "🌐 " + (m.dz || "Deezer") : th ? th.title : "Libre"; };
+  openModal('<h3>📚 Mes manches</h3><p class="muted small">Vos manches gardées avec ⭐ : remettez-les dans une partie, ou envoyez-les à des amis (fichier à ouvrir dans leur appli Blind test → 📚 Mes manches → 📥 Importer).</p>' +
+    '<div class="row"><label class="btn alt sm">📥 Importer un fichier<input type="file" id="mlImp" accept=".json,application/json" hidden></label><button class="btn ghost sm" id="mlAllS">⭐ Garder toutes les manches de la partie</button><button class="btn ghost sm" id="mlAllX">📤 Partager toutes les manches de la partie</button></div>' +
+    (locked ? '<p class="small" style="color:var(--warn)">🔒 Manches verrouillées ou partie en cours : « Ajouter à la partie » est désactivé.</p>' : "") +
+    '<div class="list">' + (L.length ? L.map((x) => '<div class="tcard"><b>' + esc(x.name) + (x.manche.mult > 1 ? ' <span class="chip warn">×' + x.manche.mult + "</span>" : "") + '</b><div class="muted small">' + esc(styleOf(x.manche)) + " · " + plural(x.manche.songs.length, "morceau", "morceaux") + " · gardée le " + d(x.savedAt) + '</div><div class="muted small">' + x.manche.songs.slice(0, 5).map((s) => esc(s.t)).join(" · ") + (x.manche.songs.length > 5 ? " …" : "") + '</div><div class="row"><button class="btn sm" data-mla="' + x.id + '"' + (locked ? " disabled" : "") + '>➕ Ajouter à la partie</button><button class="btn ghost sm" data-mls="' + x.id + '">📤 Partager</button><button class="btn ghost sm" data-mld="' + x.id + '">🗑</button></div></div>').join("") : '<p class="muted">Aucune manche gardée pour l\'instant : ouvrez une manche et touchez ⭐.</p>') + "</div>" +
+    '<div class="row end"><button class="btn" id="mlX">Fermer</button></div>', (b) => {
+    $("#mlX", b).onclick = closeModal;
+    $$("[data-mla]", b).forEach((x) => (x.onclick = () => {
+      const it = L.find((y) => y.id === x.dataset.mla); const nm = clone(it.manche); nm.title = nm.title || it.name;
+      S.draft.manches.push(nm); S.mOpen && S.mOpen.add(nm); saveDraft(true); closeModal(); if (S.tab === "manches") tabManches(v); toast("➕ « " + it.name + " » ajoutée en manche " + S.draft.manches.length);
+    }));
+    $$("[data-mls]", b).forEach((x) => (x.onclick = () => { const it = L.find((y) => y.id === x.dataset.mls); shareJson({ app: "blindtest-manches", v: 1, manches: [Object.assign(clone(it.manche), { title: it.name })] }, "manche-" + fnameOf(it.name) + ".json"); }));
+    $$("[data-mld]", b).forEach((x) => (x.onclick = async () => { const it = L.find((y) => y.id === x.dataset.mld); if (!(await confirmBox("Supprimer « " + esc(it.name) + " » de Mes manches ?", "Supprimer", true))) return mlibOpen(v); try { await api("/mlib/delete", { method: "POST", body: { id: it.id } }); } catch (e) { toast(e.message); } mlibOpen(v); }));
+    $("#mlAllS", b).onclick = async () => { const ms = S.draft.manches.filter((m) => m.songs.length); if (!ms.length) return toast("Aucune manche à garder"); try { await api("/mlib", { method: "POST", body: { manches: ms } }); toast("⭐ " + plural(ms.length, "manche") + " gardée" + (ms.length > 1 ? "s" : "")); mlibOpen(v); } catch (e) { toast(e.message, 3500); } };
+    $("#mlAllX", b).onclick = () => shareJson({ app: "blindtest-manches", v: 1, manches: S.draft.manches }, "manches-" + fnameOf(S.draft.name) + ".json");
+    $("#mlImp", b).onchange = (e) => {
+      const f = e.target.files[0]; if (!f) return; const fr = new FileReader();
+      fr.onload = async () => {
+        let ms = null;
+        try { const o = JSON.parse(fr.result); ms = Array.isArray(o.manches) ? o.manches : o.manche ? [o.manche] : null; } catch (x) {}
+        if (!ms || !ms.length) return toast("Ce fichier ne contient pas de manche Blind test", 3500);
+        try { const rr = await api("/mlib", { method: "POST", body: { manches: ms } }); toast("📥 " + plural(rr.n, "manche") + " importée" + (rr.n > 1 ? "s" : "") + " dans Mes manches"); mlibOpen(v); } catch (x) { toast(x.message, 3500); }
+      };
+      fr.readAsText(f);
+    };
+  });
 }
 
 /* ---- Onglet Distribuer ---- */
