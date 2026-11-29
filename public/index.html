@@ -159,7 +159,7 @@ ol.pl{padding-left:22px;margin:6px 0}ol.pl li{margin:5px 0}ol.pl li.done{opacity
 .mcard .mh{display:flex;justify-content:space-between;align-items:center}
 .trim{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-top:6px}
 .tbar{position:relative;height:46px;background:var(--bg2);border-radius:10px;margin:30px 4px 6px;touch-action:none;user-select:none;-webkit-user-select:none}
-.tbar .tsel{position:absolute;top:0;bottom:0;background:linear-gradient(90deg,var(--pri),var(--alt));opacity:.85}
+.tbar .tsel{position:absolute;top:0;bottom:0;background:linear-gradient(90deg,var(--pri),var(--alt));opacity:.85;cursor:grab;touch-action:none;z-index:2;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:1.1rem;letter-spacing:2px}.tbar .tsel.on{opacity:1;cursor:grabbing;box-shadow:0 0 0 3px rgba(255,255,255,.5)}
 .tbar .tcur{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1px;background:#2ecc8f;border-radius:2px;display:none;z-index:3}
 .tbar .th0{position:absolute;top:-6px;bottom:-6px;width:44px;margin-left:-22px;z-index:4;touch-action:none;display:flex;justify-content:center;cursor:grab}
 .tbar .th0::before{content:"";width:12px;height:100%;background:#fff;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.5)}
@@ -536,7 +536,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-11-29-20h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
+const APP_V = "2026-11-29-21h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
 function appVersionCheck(p) {
   if (!p || !p.app || p.app === APP_V || S.appWarned) return;
   const r = S.sess && S.sess.role;
@@ -3251,32 +3251,40 @@ function trimHtml(s) {
     '<div class="tbar" id="tbar"><div class="tsel"></div><div class="tcur"></div><div class="th0" data-h="a"><span></span></div><div class="th0" data-h="b"><span></span></div></div>' +
     '<div class="tlab"><span>0 s</span><span>10 s</span><span>20 s</span><span>30 s</span></div>' +
     '<p class="tinfo" id="trInfo"></p><div class="row"><button class="btn ok" id="trPlay" style="flex:1">▶ Écouter ce passage</button><button class="btn ghost sm" id="trRes">Par défaut</button></div>' +
-    '<p class="muted small">Faites glisser les deux poignées blanches : celle de gauche = début, celle de droite = fin.</p></div>';
+    '<p class="muted small">Glissez le <b>bloc coloré</b> pour décaler le passage (la durée ne change pas). Glissez une <b>poignée blanche</b> pour l\'allonger ou le raccourcir.</p></div>';
 }
 function bindTrim(b, s) {
   const base = S.draft.extractSec;
   let a = s.o || 0, e = Math.min(30, a + (s.d || Math.min(base, 30)));
   const bar = $("#tbar", b), hA = $('[data-h="a"]', b), hB = $('[data-h="b"]', b);
   const draw = () => {
-    $(".tsel", bar).style.left = (a / 30 * 100) + "%"; $(".tsel", bar).style.width = ((e - a) / 30 * 100) + "%";
+    $(".tsel", bar).style.left = (a / 30 * 100) + "%"; $(".tsel", bar).style.width = ((e - a) / 30 * 100) + "%"; $(".tsel", bar).textContent = e - a >= 5 ? "⇔" : "";
     hA.style.left = (a / 30 * 100) + "%"; hB.style.left = (e / 30 * 100) + "%";
     hA.querySelector("span").textContent = a + " s"; hB.querySelector("span").textContent = e + " s";
     const d = e - a;
     $("#trInfo", b).innerHTML = "De <b>" + a + " s</b> à <b>" + e + " s</b> · durée <b>" + d + " s</b>" + (d !== base ? ' <span class="muted">(par défaut : ' + base + " s)</span>" : "");
   };
-  const ro = isLocked();
-  const secAt = (x) => { const r = bar.getBoundingClientRect(); return Math.max(0, Math.min(30, Math.round((x - r.left) / r.width * 30))); };
-  let drag = null;
+  const ro = isLocked() || !!S.draft.mLock;
+  const sel = $(".tsel", bar);
+  const secF = (x) => { const r = bar.getBoundingClientRect(); return (x - r.left) / r.width * 30; };
+  const secAt = (x) => Math.max(0, Math.min(30, Math.round(secF(x))));
+  let drag = null, grab = 0;
   const move = (ev) => {
     if (!drag) return; ev.preventDefault();
+    if (drag === "m") { // ⇔ le bloc entier glisse, la durée reste la même
+      const d = e - a; let na = Math.round(secF(ev.clientX) - grab); na = Math.max(0, Math.min(30 - d, na));
+      a = na; e = na + d; draw(); return;
+    }
     const v = secAt(ev.clientX);
     if (drag === "a") a = Math.min(v, e - 3); else e = Math.max(v, a + 3);
     draw();
   };
-  const up = () => { if (!drag) return; drag = null; [hA, hB].forEach((h) => h.classList.remove("on")); if (PV.playing) play(); };
+  const up = () => { if (!drag) return; drag = null; [hA, hB, sel].forEach((h) => h.classList.remove("on")); if (PV.playing) play(); };
   if (!ro) {
     [hA, hB].forEach((h) => h.addEventListener("pointerdown", (ev) => { ev.preventDefault(); ev.stopPropagation(); drag = h.dataset.h; h.classList.add("on"); try { h.setPointerCapture(ev.pointerId); } catch (x) {} }));
-    // toucher la barre : on déplace la poignée la plus proche
+    // toucher le bloc coloré : il glisse en entier (même durée)
+    sel.addEventListener("pointerdown", (ev) => { ev.preventDefault(); ev.stopPropagation(); drag = "m"; grab = secF(ev.clientX) - a; sel.classList.add("on"); try { sel.setPointerCapture(ev.pointerId); } catch (x) {} });
+    // toucher la barre ailleurs : on déplace la poignée la plus proche
     bar.addEventListener("pointerdown", (ev) => { if (drag) return; const v = secAt(ev.clientX); drag = Math.abs(v - a) <= Math.abs(v - e) ? "a" : "b"; (drag === "a" ? hA : hB).classList.add("on"); move(ev); });
     window.addEventListener("pointermove", move, { passive: false });
     window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
