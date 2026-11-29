@@ -183,13 +183,15 @@
       if (y + h > bottom) { if (colI === 0) { colI = 1; y = top; } else { newPage(); colI = 0; top = y = d.M + 30; } }
       const x = d.M + colI * (cw + gap);
       d.rect(x, y, cw, 20, { fill: BAND, r: 4 }); d.fit(x + 6, y + 14, "Manche " + (i + 1) + " – " + m.title + (m.mult > 1 ? " (×" + m.mult + ")" : ""), 10, cw - 12, { bold: true, color: PINK });
-      let yy = y + 22; const c0 = 16, c3 = fillRow ? 0 : 34, c1 = (cw - c0 - c3) * 0.56, c2 = cw - c0 - c1 - c3;
-      d.rect(x, yy, cw, 16, { fill: LIGHT }); d.text(x + c0 + 4, yy + 11, "Titre", 8.5, { bold: true, color: GREY }); d.text(x + c0 + c1 + 4, yy + 11, m.label2 || "Artiste", 8.5, { bold: true, color: GREY }); if (c3) d.text(x + cw - c3 / 2, yy + 11, "Pts", 8.5, { bold: true, color: GREY, align: "center" });
+      const one = (m.label2 || "Artiste") !== "Artiste"; // manche films / séries : une seule réponse
+      let yy = y + 22; const c0 = 16, c3 = fillRow ? 0 : 34, c1 = one ? cw - c0 - c3 : (cw - c0 - c3) * 0.56, c2 = cw - c0 - c1 - c3;
+      d.rect(x, yy, cw, 16, { fill: LIGHT }); d.text(x + c0 + 4, yy + 11, one ? (m.label2 || "Film") + " (une seule réponse)" : "Titre", 8.5, { bold: true, color: GREY }); if (!one) d.text(x + c0 + c1 + 4, yy + 11, m.label2 || "Artiste", 8.5, { bold: true, color: GREY }); if (c3) d.text(x + cw - c3 / 2, yy + 11, "Pts", 8.5, { bold: true, color: GREY, align: "center" });
       yy += 16;
       m.songs.forEach((s, j) => {
-        d.rect(x, yy, cw, rh, { stroke: LINE, lw: 0.5 }); d.line(x + c0, yy, x + c0, yy + rh, { color: LINE, lw: 0.5 }); d.line(x + c0 + c1, yy, x + c0 + c1, yy + rh, { color: LINE, lw: 0.5 }); if (c3) d.line(x + cw - c3, yy, x + cw - c3, yy + rh, { color: LINE, lw: 0.5 });
+        d.rect(x, yy, cw, rh, { stroke: LINE, lw: 0.5 }); d.line(x + c0, yy, x + c0, yy + rh, { color: LINE, lw: 0.5 }); if (!one) d.line(x + c0 + c1, yy, x + c0 + c1, yy + rh, { color: LINE, lw: 0.5 }); if (c3) d.line(x + cw - c3, yy, x + cw - c3, yy + rh, { color: LINE, lw: 0.5 });
         d.text(x + c0 / 2, yy + 13, String(j + 1), 9, { align: "center", bold: true, color: GREY });
-        if (fillRow) { d.fit(x + c0 + 4, yy + 13, s.t, 9.5, c1 - 8, { bold: true }); d.fit(x + c0 + c1 + 4, yy + 13, s.a, 9, c2 - 8); }
+        if (fillRow && one) d.fit(x + c0 + 4, yy + 13, s.a + "   (" + s.t + ")", 9.5, c1 - 8, { bold: true });
+        else if (fillRow) { d.fit(x + c0 + 4, yy + 13, s.t, 9.5, c1 - 8, { bold: true }); d.fit(x + c0 + c1 + 4, yy + 13, s.a, 9, c2 - 8); }
         yy += rh;
       });
       if (!fillRow) { d.rect(x, yy, cw, rh, { fill: [0.97, 0.97, 0.98], stroke: LINE, lw: 0.5 }); d.text(x + cw - c3 - 6, yy + 13, "Total manche " + (i + 1), 9, { bold: true, align: "right" }); d.line(x + cw - c3, yy, x + cw - c3, yy + rh, { color: LINE, lw: 0.5 }); yy += rh; }

@@ -123,9 +123,42 @@ export function judgeArtist(typed, artist, aliases) {
   return "ko";
 }
 
-// Jugement d'un morceau: ans = {t, a}, song = {t, a, at:[], aa:[]}
-export function judgeSong(ans, song) {
+// Manche « Films / Séries » : une seule réponse, le nom de l'œuvre.
+// La saga compte : « Rocky », « Rocky 4 », « Rocky IV », « Rocky Balboa » valent tous pour « Rocky » (et inversement).
+const ROMAN = new Set(["ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii"]);
+function saga(s) {
+  let x = String(s == null ? "" : s).split(/\s[-–:]\s|:/)[0]; // sous-titre écarté (« Star Wars : Le Retour du Jedi » → « Star Wars »)
+  let t = core(x).split(" ").filter((w) => w && !/^\d+$/.test(w) && !ROMAN.has(w) && !/^(episode|chapitre|partie|part|saison|tome|vol)$/.test(w));
+  while (t.length > 1 && ARTICLES.has(t[0])) t.shift();
+  return t.join(" ") || core(x); // « 007 » reste « 007 »
+}
+export function judgeWork(typed, work, aliases) {
+  const t = saga(typed);
+  if (!t) return "ko";
+  const vs = [...new Set([work, ...(aliases || [])].map(saga).filter(Boolean))];
+  let best = 0, doubt = false;
+  for (const v of vs) {
+    if (t === v) return "ok";
+    const l = lev(t, v), m = Math.max(t.length, v.length);
+    if (l <= 1 && m >= 5) return "ok";
+    if (l <= 2 && m >= 9) return "ok";
+    best = Math.max(best, 1 - l / m);
+    if (v.length >= 4 && hasWords(t, v)) return "ok"; // « Rocky Balboa » contient « Rocky »
+    if (t.length >= 3 && hasWords(v, t)) doubt = true; // « Roi » pour « Roi Lion » : l'animateur tranche
+  }
+  if (best >= 0.84) return "ok";
+  if (best >= 0.68 || doubt) return "doubt";
+  return "ko";
+}
+
+// Jugement d'un morceau: ans = {t, a}, song = {t, a, at:[], aa:[]} ; one = manche à une seule réponse (film / série)
+export function judgeSong(ans, song, one) {
   const a = ans || {};
+  if (one) {
+    const typed = String(a.a || "").trim() || String(a.t || "");
+    const r = judgeWork(typed, song.a, song.aa);
+    return { t: r, a: r };
+  }
   const res = {
     t: judgeTitle(a.t || "", song.t, song.at),
     a: judgeArtist(a.a || "", song.a, song.aa),

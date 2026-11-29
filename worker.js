@@ -1,6 +1,8 @@
 // Blind test: serveur (Cloudflare Worker + Durable Object)
 import { DurableObject } from "cloudflare:workers";
 import { judgeSong } from "./matcher.js";
+// manche « Films / Séries » : une seule réponse (le nom de l'œuvre)
+const isOne = (m) => !!m && (m.label2 || "Artiste") !== "Artiste";
 
 const json = (o, status = 200) =>
   new Response(JSON.stringify(o), {
@@ -8,7 +10,7 @@ const json = (o, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-const APP_V = "2026-11-28-21h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
+const APP_V = "2026-11-29-09h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
 const defaultSetup = () => ({
   name: "Blind test",
   codes: { anim: null, dj: null },
@@ -333,6 +335,7 @@ export class Soiree extends DurableObject {
         mult: m.mult || 1,
         n: m.songs.length,
         label2: m.label2 || "Artiste",
+        one: isOne(m),
         state: game.states[i] || "pending",
         reveal: game.states[i] === "published" ? m.songs.map((s) => ({ t: s.t, a: s.a })) : null,
       })),
@@ -475,16 +478,26 @@ export class Soiree extends DurableObject {
       if (this.game.status !== "running" || m !== this.game.m || this.game.states[m] !== "open") {
         return json({ error: "manche fermée" }, 409);
       }
-      const n = this.setup.manches[m].songs.length;
-      const arr = [];
+      // ⏱ Quand la musique est passée, c'est passé : seule la réponse du morceau en cours s'enregistre
+      // (+ 8 s de tolérance pour le morceau précédent, si le réseau a tardé au moment du changement).
+      // Les autres lignes gardent ce qui est déjà enregistré : un 2e téléphone de l'équipe ne peut rien effacer.
+      const n = this.setup.manches[m].songs.length, g = this.game;
+      const old = ((this.answers[m] || {})[teamId]) || [];
+      const late = g.kPrev != null && Date.now() - (g.kAt || 0) < 8000 ? g.kPrev : -1;
+      const arr = [], refused = [];
       for (let i = 0; i < n; i++) {
-        const x = (body.answers || [])[i] || {};
-        arr.push({ t: clip(x.t, 100), a: clip(x.a, 100) });
+        const o = old[i] || { t: "", a: "" };
+        const x = (body.answers || [])[i];
+        if (x && (i === g.k || i === late)) arr.push({ t: clip(x.t, 100), a: clip(x.a, 100) });
+        else {
+          if (x && (clip(x.t, 100) !== (o.t || "") || clip(x.a, 100) !== (o.a || ""))) refused.push(i);
+          arr.push({ t: o.t || "", a: o.a || "" });
+        }
       }
       this.answers[m] = this.answers[m] || {};
       this.answers[m][teamId] = arr;
       await this.save("answers");
-      return json({ ok: true });
+      return json({ ok: true, k: g.k, refused, answers: arr });
     }
 
     // ---- DJ
@@ -603,16 +616,16 @@ export class Soiree extends DurableObject {
       } else if (act === "play") {
         g.started = true; g.phaseStart = Date.now(); g.showRanking = false; g.showPhoto = null; if (g.bgm) g.bgm.on = false; // la musique reprend : l'écran revient au jeu
       } else if (act === "next") {
-        if (cur && g.k < cur.songs.length - 1) { g.k++; g.started = false; g.phaseStart = 0; }
+        if (cur && g.k < cur.songs.length - 1) { g.kPrev = g.k; g.kAt = Date.now(); g.k++; g.started = false; g.phaseStart = 0; }
       } else if (act === "prev") {
-        if (g.k > 0) { g.k--; g.started = false; g.phaseStart = 0; }
+        if (g.k > 0) { g.kPrev = g.k; g.kAt = Date.now(); g.k--; g.started = false; g.phaseStart = 0; }
       } else if (act === "close") {
         if (g.states[g.m] !== "open") return json({ error: "manche déjà close" }, 409);
         g.states[g.m] = "closed";
         const res = {};
         this.setup.teams.forEach((t) => {
           const ans = (this.answers[g.m] || {})[t.id] || [];
-          res[t.id] = cur.songs.map((s, i) => judgeSong(ans[i], s));
+          res[t.id] = cur.songs.map((s, i) => judgeSong(ans[i], s, isOne(cur)));
         });
         this.results[g.m] = res;
         await this.save("results");
@@ -689,7 +702,7 @@ export class Soiree extends DurableObject {
         g.showRanking = !!body.show;
         if (g.showRanking) { g.rankAt = Date.now(); g.showTeams = false; g.showRules = false; g.showQr = null; } // relance l'animation
       } else if (act === "setk") {
-        if (cur) { g.k = Math.max(0, Math.min(cur.songs.length - 1, Number(body.k) || 0)); g.started = false; g.phaseStart = 0; }
+        if (cur) { g.kPrev = g.k; g.kAt = Date.now(); g.k = Math.max(0, Math.min(cur.songs.length - 1, Number(body.k) || 0)); g.started = false; g.phaseStart = 0; }
       } else {
         return json({ error: "action inconnue" }, 400);
       }
@@ -723,8 +736,55 @@ export class Soiree extends DurableObject {
       const it = ((this.results[body.m] || {})[body.teamId] || [])[body.i];
       if (!it || !["t", "a"].includes(body.field) || !["ok", "ko", "doubt"].includes(body.status)) return json({ error: "invalide" }, 400);
       it[body.field] = body.status;
+      if (isOne(this.setup.manches[body.m])) { it.t = body.status; it.a = body.status; } // une seule réponse : elle vaut titre + artiste
       await this.save("results");
+      if (this.game.status === "finished") await this.archive();
       return json({ ok: true });
+    }
+
+    // ---- équipes pendant la partie : ajouter / retirer / renommer / changer de téléphone, sans rien remettre à zéro
+    if (path === "/teams/live" && method === "POST") {
+      if (who !== "anim") return json({ error: "non autorisé" }, 401);
+      const T = this.setup.teams, op = body.op;
+      const t = T.find((x) => x.id === Number(body.id));
+      const mkCode = () => { const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let c; do { c = ""; for (let i = 0; i < 4; i++) c += A[Math.floor(Math.random() * A.length)]; } while (T.some((x) => x.code === c)); return c; };
+      const mems = (x) => (Array.isArray(x) ? x : String(x || "").split(/[,;\n]/)).map((y) => clip(String(y).trim(), 80)).filter(Boolean).slice(0, 40);
+      if (op === "add") {
+        if (T.length >= 60) return json({ error: "60 équipes maximum" }, 400);
+        // numéro jamais utilisé dans cette partie (pour ne pas récupérer les réponses d'une équipe retirée)
+        const used = [0, ...T.map((x) => x.id)];
+        [...Object.values(this.answers || {}), ...Object.values(this.results || {}), this.adjust || {}].forEach((o) => Object.keys(o || {}).forEach((k) => used.push(Number(k) || 0)));
+        const id = Math.max(...used) + 1;
+        const nt = { id, name: clip(body.name, 40).trim() || "Équipe " + id, code: mkCode(), members: mems(body.members) };
+        T.push(nt);
+        await this.save("setup");
+        return json({ ok: true, team: nt });
+      }
+      if (!t) return json({ error: "équipe inconnue" }, 404);
+      if (op === "del") {
+        this.setup.teams = T.filter((x) => x.id !== t.id);
+        if (this.game.showQr) this.game.showQr = null;
+        if (this.game.showTeams) this.game.showTeams = false;
+        await this.save("setup", "game");
+        if (this.game.status === "finished") await this.archive();
+        return json({ ok: true });
+      }
+      if (op === "edit") {
+        if (typeof body.name === "string") {
+          const nm = clip(body.name, 40).replace(/\s+/g, " ").trim();
+          if (nm.length < 1) return json({ error: "nom vide" }, 400);
+          t.name = nm;
+        }
+        if (body.members != null) t.members = mems(body.members);
+        await this.save("setup");
+        return json({ ok: true, team: t });
+      }
+      if (op === "recode") { // nouveau QR code : l'ancien téléphone est déconnecté
+        t.code = mkCode(); delete this.seen[t.code];
+        await this.save("setup");
+        return json({ ok: true, team: t });
+      }
+      return json({ error: "opération inconnue" }, 400);
     }
 
     if (path === "/adjust" && method === "POST") {

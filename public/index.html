@@ -57,6 +57,9 @@ label.f{display:block;margin:10px 0 4px;color:var(--mu);font-size:.9rem}
 .anum{flex:0 0 34px;height:34px;border-radius:50%;background:var(--bg2);display:flex;align-items:center;justify-content:center;font-weight:800}
 .arow.cur .anum{background:var(--pri)}
 .ains{flex:1;display:grid;gap:6px}
+.anum{position:relative}.alk{position:absolute;right:-8px;bottom:-6px;font-size:13px}
+.arow.past{opacity:.6}.arow.past input{background:transparent;border-style:dashed}
+.arow.next{opacity:.35}.arow.next input::placeholder{color:transparent}
 .res{margin:6px 12px}.res li{margin:4px 0}
 .timer{margin:12px 0;padding:18px;border-radius:var(--r);text-align:center;font-size:1.5rem;font-weight:800;background:var(--bg2);border:2px solid var(--line)}
 .timer.play{background:#0f3d2c;border-color:var(--ok)}.timer.write{background:#4d0f1f;border-color:var(--ko)}.timer.done{border-color:var(--alt)}
@@ -517,7 +520,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-11-28-21h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
+const APP_V = "2026-11-29-09h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
 function appVersionCheck(p) {
   if (!p || !p.app || p.app === APP_V || S.appWarned) return;
   const r = S.sess && S.sess.role;
@@ -577,6 +580,8 @@ function qrSvg(text) {
 }
 function baseUrl() { return ((S.draft && S.draft.baseUrl) || location.origin).replace(/\/+$/, ""); }
 function screenUrl() { return baseUrl() + (ESSAI ? "/ecran-essai" : "/ecran"); }
+// manche « Films / Séries » : une seule réponse (le nom de l'œuvre), qui vaut titre + artiste
+const oneM = (m) => !!m && (m.label2 || "Artiste") !== "Artiste";
 function teamUrl(t) { return baseUrl() + "/?t=" + t.id + "&c=" + encodeURIComponent(t.code) + ESSAI_Q; }
 // ---- PDF : fichier à imprimer / enregistrer / partager (marche aussi dans l'appli installée sur iPhone) ----
 function pdfCtx(st, djUrl) {
@@ -709,8 +714,19 @@ function updTeam() {
   if (p.status === "running" && man) {
     if (S.formKey !== p.runId + ":" + p.m) buildForm(p.m, man, (d.answers || {})[p.m] || [], p.runId);
     const open = man.state === "open";
-    $$("#tForm .arow").forEach((r, i) => r.classList.toggle("cur", open && i === p.k));
-    $$("#tForm input").forEach((i) => (i.disabled = !open));
+    // ⏱ quand la musique est passée, c'est passé : seule la ligne du morceau en cours est modifiable
+    const sv = (d.answers || {})[p.m] || [], ae = document.activeElement;
+    $$("#tForm .arow").forEach((r, i) => {
+      const cur = open && i === p.k, past = !open || i < p.k;
+      r.classList.toggle("cur", cur); r.classList.toggle("past", past && open); r.classList.toggle("next", open && i > p.k);
+      $$("input", r).forEach((x) => {
+        x.disabled = !cur;
+        // réponses venues du serveur (verrouillées, ou tapées sur un autre téléphone de l'équipe)
+        const f = x.classList.contains("ti") ? "t" : "a", val = (sv[i] || {})[f] || "";
+        if (x !== ae && !(cur && S.dirty) && x.value !== val && (val || !cur)) x.value = val;
+      });
+      const lk = $(".alk", r); if (lk) lk.textContent = past && open ? "🔒" : "";
+    });
     if (!open) { clearTimeout(S.saveT); $("#tSave").textContent = "🔒 Réponses verrouillées"; }
   } else if (p.status === "setup" && p.teamNames) {
     S.formM = null; S.formKey = null;
@@ -739,11 +755,12 @@ function buildForm(m, man, server, runId) {
     const sv = server[i] || {}, lv = (local && local[i]) || {};
     vals.push({ t: sv.t || lv.t || "", a: sv.a || lv.a || "" });
   }
+  const one = !!man.one, inp = (c, ph, val) => '<input class="' + c + '" placeholder="' + esc(ph) + '" value="' + esc(val) + '" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="100">';
   $("#tForm").innerHTML = '<h2 style="margin:16px 12px 4px">Manche ' + (m + 1) + " – " + esc(man.title) + (man.mult > 1 ? ' <span class="chip warn">points ×' + man.mult + "</span>" : "") + "</h2>" +
-    '<p class="muted small" style="margin:0 12px">Tapez vos réponses au fur et à mesure. Elles sont enregistrées automatiquement, vous pouvez les modifier jusqu\'à la fin de la manche.</p>' +
-    vals.map((v, i) => '<div class="arow" data-i="' + i + '"><div class="anum">' + (i + 1) + '</div><div class="ains">' +
-      '<input class="ti" placeholder="Titre" value="' + esc(v.t) + '" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="100">' +
-      '<input class="ar" placeholder="' + esc(man.label2) + '" value="' + esc(v.a) + '" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="100"></div></div>').join("");
+    (one ? '<p class="small" style="margin:4px 12px"><b>🎬 Une seule réponse : le nom du ' + esc(man.label2.toLowerCase()) + '.</b> Pas besoin du titre de la chanson. La saga compte : « Rocky » ou « Rocky 4 », c\'est pareil.</p>' : "") +
+    '<p class="muted small" style="margin:0 12px">Écrivez pendant la musique et le silence qui suit. ⏱ Dès que le morceau suivant commence, la réponse est verrouillée 🔒 : quand la musique est passée, c\'est passé !</p>' +
+    vals.map((v, i) => '<div class="arow' + (one ? " one" : "") + '" data-i="' + i + '"><div class="anum">' + (i + 1) + '<span class="alk"></span></div><div class="ains">' +
+      (one ? inp("ar", man.label2, v.a || v.t) : inp("ti", "Titre", v.t) + inp("ar", man.label2, v.a)) + "</div></div>").join("");
   $$("#tForm input").forEach((i) => { i.addEventListener("input", schedSave); i.addEventListener("blur", () => { if (S.dirty) { clearTimeout(S.saveT); saveAnswers(); } }); });
   S.dirty = false;
   $("#tSave").textContent = "";
@@ -751,11 +768,13 @@ function buildForm(m, man, server, runId) {
 function schedSave() { S.dirty = true; $("#tSave").textContent = "✏️ …"; clearTimeout(S.saveT); S.saveT = setTimeout(saveAnswers, 700); }
 async function saveAnswers() {
   const m = S.formM; if (m == null) return;
-  const ans = $$("#tForm .arow").map((r) => ({ t: $(".ti", r).value, a: $(".ar", r).value }));
+  const ans = $$("#tForm .arow").map((r) => ({ t: $(".ti", r) ? $(".ti", r).value : "", a: $(".ar", r).value }));
   LS.set("bt_ans_" + S.sess.teamId + "_" + S.runId + "_" + m, ans);
   try {
-    await api("/team/answers", { method: "PUT", body: { m, answers: ans } });
+    const r = await api("/team/answers", { method: "PUT", body: { m, answers: ans } });
     S.dirty = false; if (S.formM === m) $("#tSave").textContent = "✓ Réponses enregistrées";
+    if (r && r.answers && S.data) { S.data.answers = S.data.answers || {}; S.data.answers[m] = r.answers; LS.set("bt_ans_" + S.sess.teamId + "_" + S.runId + "_" + m, r.answers); }
+    if (r && r.refused && r.refused.length) { toast("🔒 Morceau " + r.refused.map((i) => i + 1).join(", ") + " déjà passé : réponse verrouillée", 3500); updTeam(); }
   } catch (e) {
     if (e.status === 409) { S.dirty = false; $("#tSave").textContent = "🔒 Manche terminée : réponses verrouillées"; }
     else { $("#tSave").textContent = "⚠️ Pas de réseau, nouvel essai…"; clearTimeout(S.saveT); S.saveT = setTimeout(saveAnswers, 2500); }
@@ -2027,7 +2046,7 @@ function renderTab() {
   if (S.tab === "jeu" && S.pub && S.pub.teams.some((t) => t.ph)) { v.insertAdjacentHTML("beforeend", photoStrip()); bindPhotoStrip(v); }
   if (S.tab === "jeu" && S.pub) { v.insertAdjacentHTML("beforeend", sfxPanel("anim")); bindSfx(v); }
 }
-const lockBanner = () => isLocked() ? '<div class="lock">🔒 Partie en cours : les équipes et les manches sont verrouillées. Pour les modifier, remettez la partie à zéro (Réglages).</div>' : "";
+const lockBanner = () => isLocked() ? '<div class="lock">🔒 Partie en cours : les manches sont verrouillées. Les équipes, elles, se gèrent sans rien remettre à zéro (onglet 👥 Équipes).</div>' : "";
 function lockInputs(v) { if (isLocked()) $$("input,select,textarea,button", v).forEach((e) => { if (!e.closest(".keep")) e.disabled = true; }); }
 const gameAct = async (action, extra) => {
   try { await api("/game", { method: "POST", body: Object.assign({ action }, extra || {}) }); bgAuto(action); S.lastSig = ""; pollNow(); return true; }
@@ -2142,11 +2161,11 @@ function tabJeu(v) {
   } else {
     const res = d.results[g.m] || {};
     const doubts = [];
-    st.teams.forEach((t) => (res[t.id] || []).forEach((it, i) => { ["t", "a"].forEach((f) => { if (it[f] === "doubt") doubts.push({ t, i, f }); }); }));
+    st.teams.forEach((t) => (res[t.id] || []).forEach((it, i) => { (oneM(man) ? ["a"] : ["t", "a"]).forEach((f) => { if (it[f] === "doubt") doubts.push({ t, i, f }); }); }));
     h += doubts.length
       ? '<h3 style="margin-top:12px">⚠️ ' + plural(doubts.length, "réponse douteuse", "réponses douteuses") + " à vérifier</h3>" +
         doubts.map((x) => { const a = (((d.answers || {})[g.m] || {})[x.t.id] || [])[x.i] || {}; const s = man.songs[x.i];
-          return '<div class="rev"><div class="small muted">Équipe ' + x.t.id + " – " + esc(x.t.name) + " · morceau " + (x.i + 1) + " · " + (x.f === "t" ? "titre" : esc(man.label2 || "artiste").toLowerCase()) + '</div><div class="ty">« ' + esc(a[x.f]) + ' »</div><div class="muted small">Attendu : ' + esc(x.f === "t" ? s.t : s.a) + '</div><div class="row"><button class="btn ok sm" data-rv="ok" data-tid="' + x.t.id + '" data-i="' + x.i + '" data-f="' + x.f + '">✓ Accepter</button><button class="btn ko sm" data-rv="ko" data-tid="' + x.t.id + '" data-i="' + x.i + '" data-f="' + x.f + '">✗ Refuser</button></div></div>'; }).join("")
+          return '<div class="rev"><div class="small muted">Équipe ' + x.t.id + " – " + esc(x.t.name) + " · morceau " + (x.i + 1) + " · " + (x.f === "t" ? "titre" : esc(man.label2 || "artiste").toLowerCase()) + '</div><div class="ty">« ' + esc(a[x.f] || (oneM(man) ? a.t : "")) + ' »</div><div class="muted small">Attendu : ' + esc(x.f === "t" ? s.t : s.a) + '</div><div class="row"><button class="btn ok sm" data-rv="ok" data-tid="' + x.t.id + '" data-i="' + x.i + '" data-f="' + x.f + '">✓ Accepter</button><button class="btn ko sm" data-rv="ko" data-tid="' + x.t.id + '" data-i="' + x.i + '" data-f="' + x.f + '">✗ Refuser</button></div></div>'; }).join("")
       : '<p style="margin-top:12px">✓ Aucune réponse douteuse.</p>';
     h += '<details style="margin:10px 0"><summary class="muted">Voir et corriger toutes les réponses (touchez une pastille pour changer)</summary>' + answersGrid(d, g.m) + "</details>";
     if (state === "closed") h += '<button class="btn big" id="gPub">📣 Publier : afficher les bonnes réponses</button><p class="muted small">Les points ne sont jamais montrés aux équipes : seul votre téléphone voit le classement.' + (doubts.length ? " Une réponse douteuse non validée compte 0 point." : "") + "</p>";
@@ -2156,7 +2175,7 @@ function tabJeu(v) {
       : '<button class="btn big" id="gFin">🏁 Terminer la partie</button>';
   }
   h += "</div>" + '<div class="card"><h3>🤫 Classement (visible uniquement ici)</h3>' + miniRank(d.ranking) + "</div>" +
-    '<div class="card"><button class="btn ghost" id="gRules2">📜 Revoir les règles</button></div>';
+    '<div class="card"><div class="row" style="margin:0"><button class="btn ghost" id="gRules2">📜 Revoir les règles</button><button class="btn ghost" id="gLive">👥 Ajouter / retirer une équipe</button><button class="btn ghost" id="gAll">📋 Toutes les réponses</button></div></div>';
   v.innerHTML = h;
   const on = (id, fn) => { const e = $("#" + id); if (e) e.onclick = fn; };
   const combo = LS.get("bt_combo", false);
@@ -2170,6 +2189,8 @@ function tabJeu(v) {
   if (combo && song && man.songs[g.k + 1]) pvResolve(man.songs[g.k + 1]);
   pvUI();
   on("gRules2", () => { S.rulesMode = true; S.lastSig = ""; renderTab(); pgTo(0); });
+  on("gLive", () => { const b = document.querySelector('.tabs button[data-tab="equipes"]'); if (b) b.click(); });
+  on("gAll", () => { const b = document.querySelector('.tabs button[data-tab="scores"]'); if (b) b.click(); setTimeout(() => { const c = $("#aaCard"); if (c) c.scrollIntoView({ block: "start" }); }, 250); });
   on("gTest", async () => { try { await api("/testfill", { method: "POST" }); toast("Réponses d'essai ajoutées"); pollNow(); } catch (e) { toast(e.message); } });
   on("gClose", async () => {
     const msg = g.k < man.songs.length - 1 ? "⚠️ Il reste des morceaux non joués dans cette manche. Clore quand même ?" : "Clore la manche ? Les équipes ne pourront plus modifier leurs réponses. Vérifiez qu'elles ont bien fini d'écrire.";
@@ -2198,9 +2219,9 @@ function rulesHtml(p, screen) {
   const say = (t) => '<div class="say muted small">🎤 ' + t + "</div>";
   let h = '<div class="rules"><h3>🎵 Bienvenue au blind test' + (p.name && p.name !== "Blind test" ? " – " + esc(p.name) : "") + " !</h3><ol>";
   h += "<li><b>Les équipes</b> : vous êtes " + plural(p.teams.length, "équipe") + ". Le chef d'équipe scanne le QR code de sa feuille : c'est lui qui tape les réponses sur son téléphone, toute l'équipe l'aide.</li>";
-  h += "<li><b>Le déroulé</b> : " + plural(M.length, "manche") + (sameN ? " de " + plural(M[0].n, "morceau", "morceaux") : "") + ", soit " + plural(nS, "morceau", "morceaux") + ". Pour chaque morceau : <b>" + (p.extractBase || p.extractSec) + " secondes de musique</b>, puis <b>" + p.answerSec + " secondes de silence</b> pour écrire. Vous pouvez corriger vos réponses jusqu'à la fin de la manche.</li>";
+  h += "<li><b>Le déroulé</b> : " + plural(M.length, "manche") + (sameN ? " de " + plural(M[0].n, "morceau", "morceaux") : "") + ", soit " + plural(nS, "morceau", "morceaux") + ". Pour chaque morceau : <b>" + (p.extractBase || p.extractSec) + " secondes de musique</b>, puis <b>" + p.answerSec + " secondes de silence</b> pour écrire. ⏱ <b>Quand la musique est passée, c'est passé</b> : dès que le morceau suivant commence, la réponse précédente est verrouillée.</li>";
   h += '<li><b>Les points</b>, pour chaque morceau :<table class="pts"><tr><td>Le bon titre</td><td class="n">' + pts(sc.title) + '</td></tr><tr><td>Le bon artiste</td><td class="n">' + pts(sc.artist) + '</td></tr><tr><td><b>Les deux</b></td><td class="n">' + pts(both) + '</td></tr></table>';
-  if (film.length) h += "Manche" + (film.length > 1 ? "s " : " ") + film.map((x) => (x.i + 1) + " (" + esc(x.m.title) + ")").join(", ") + " : on donne le titre et <b>le " + esc(film[0].m.label2.toLowerCase()) + "</b> au lieu de l'artiste.<br>";
+  if (film.length) h += "🎬 Manche" + (film.length > 1 ? "s " : " ") + film.map((x) => (x.i + 1) + " (" + esc(x.m.title) + ")").join(", ") + " : <b>une seule réponse, le nom du " + esc(film[0].m.label2.toLowerCase()) + "</b> (pas le titre de la chanson), qui rapporte " + pts(both) + ". La saga compte : « Rocky » ou « Rocky 4 », c'est bon.<br>";
   bonus.forEach((x) => { h += "⭐ <b>Manche " + (x.i + 1) + " – " + esc(x.m.title) + " : points ×" + x.m.mult + "</b>, soit jusqu'à " + pts(both * x.m.mult) + " par morceau !<br>"; });
   h += "Score maximum possible : <b>" + pts(max) + "</b>.</li>";
   h += "<li><b>Orthographe</b> : les fautes de frappe sont tolérées. En cas de doute, c'est l'animateur qui tranche.</li>";
@@ -2326,6 +2347,7 @@ function answersGrid(d, m) {
     const r = res[t.id] || [], a = ans[t.id] || [];
     return '<div class="card" style="padding:10px"><b>Équipe ' + t.id + " – " + esc(t.name) + '</b><table class="ansgrid">' + man.songs.map((s, i) => {
       const x = a[i] || {}, y = r[i] || { t: "ko", a: "ko" };
+      if (oneM(man)) return "<tr><td>" + (i + 1) + "</td><td>" + bd(y.a, t.id, i, "a") + " " + (esc(x.a || x.t) || '<span class="muted">—</span>') + "</td></tr>";
       return "<tr><td>" + (i + 1) + "</td><td>" + bd(y.t, t.id, i, "t") + " " + (esc(x.t) || '<span class="muted">—</span>') + "</td><td>" + bd(y.a, t.id, i, "a") + " " + (esc(x.a) || '<span class="muted">—</span>') + "</td></tr>";
     }).join("") + "</table></div>";
   }).join("");
@@ -2421,13 +2443,56 @@ function exportCsv() {
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })); a.download = "resultats-blind-test.csv"; a.click();
 }
 
+/* 📋 Toutes les réponses d'une équipe (réclamations) : ce qu'elle a tapé, la bonne réponse, les points, correction possible */
+function allAnswersHtml(d) {
+  const st = d.setup, g = d.game, T = st.teams;
+  if (!T.length) return "";
+  if (!T.some((t) => t.id === S.aaT)) S.aaT = T[0].id;
+  const t = T.find((x) => x.id === S.aaT), sc = g.scoring || st.scoring, mults = g.mults || [];
+  const bd = (stt, m, i, f) => '<button class="badge ' + stt + '" data-aa="1" data-st="' + stt + '" data-m="' + m + '" data-i="' + i + '" data-f="' + f + '">' + (stt === "ok" ? "✓" : stt === "ko" ? "✗" : "?") + "</button>";
+  let h = '<div class="card" id="aaCard"><h3>📋 Toutes les réponses</h3><p class="muted small">Une équipe conteste ? Choisissez-la : vous voyez ce qu\'elle a tapé, la bonne réponse et les points. Touchez une pastille ✓ / ✗ pour corriger : le classement se met à jour tout seul.</p>' +
+    '<select id="aaSel">' + T.map((x) => '<option value="' + x.id + '"' + (x.id === S.aaT ? " selected" : "") + ">N°" + x.id + " – " + esc(x.name) + "</option>").join("") + "</select>";
+  let any = false, tot = 0;
+  st.manches.forEach((man, m) => {
+    const state = g.states[m]; if (!state || state === "pending") return;
+    any = true;
+    const ans = ((d.answers || {})[m] || {})[t.id] || [], res = ((d.results || {})[m] || {})[t.id], one = oneM(man), mu = mults[m] || man.mult || 1;
+    let pm = 0;
+    const rows = man.songs.map((sg, i) => {
+      const a = ans[i] || {}, r = res && res[i];
+      const p = r ? (one ? (r.a === "ok" ? sc.title + sc.artist : 0) : (r.t === "ok" ? sc.title : 0) + (r.a === "ok" ? sc.artist : 0)) * mu : 0; pm += p;
+      const typed = (f, txt) => (r ? bd(r[f], m, i, f) + " " : "") + (esc(txt) || '<span class="muted">— rien —</span>');
+      const notYet = state === "open" && i > g.k && m === g.m;
+      return '<tr' + (notYet ? ' class="muted"' : "") + "><td><b>" + (i + 1) + '</b></td><td><div class="small muted">Attendu : ' + (one ? "<b>" + esc(sg.a) + "</b> <span class=\"muted\">(" + esc(sg.t) + ")</span>" : "<b>" + esc(sg.t) + "</b> – " + esc(sg.a)) + "</div>" +
+        (one ? "<div>" + typed("a", a.a || a.t) + "</div>" : "<div>" + typed("t", a.t) + '</div><div style="margin-top:3px">' + typed("a", a.a) + "</div>") +
+        '</td><td class="n">' + (r ? "<b>" + p + "</b>" : "") + "</td></tr>";
+    }).join("");
+    if (state === "published") tot += pm;
+    h += '<div style="margin-top:12px"><div class="row" style="justify-content:space-between;margin:0"><b>Manche ' + (m + 1) + " – " + esc(man.title) + (mu > 1 ? " (×" + mu + ")" : "") + "</b>" +
+      (res ? '<span class="chip ' + (state === "published" ? "ok" : "warn") + '">' + pts(pm) + (state === "published" ? "" : " · pas encore publiée") + "</span>" : '<span class="chip">⏳ en cours, corrigée à la fin</span>') + "</div>" +
+      '<table class="ansgrid">' + rows + "</table></div>";
+  });
+  if (!any) h += '<p class="muted">Aucune manche jouée pour l\'instant.</p>';
+  else { const adj = Number((d.adjust || {})[t.id] || 0); h += '<p style="margin-top:10px"><b>Total des manches publiées : ' + pts(tot) + "</b>" + (adj ? " · ajustement " + (adj > 0 ? "+" : "") + adj + " → <b>" + pts(tot + adj) + "</b>" : "") + "</p>"; }
+  return h + "</div>";
+}
+function bindAllAnswers(v) {
+  const sel = $("#aaSel", v); if (!sel) return;
+  sel.onchange = () => { S.aaT = Number(sel.value); const c = $("#aaCard"); c.outerHTML = allAnswersHtml(S.data); bindAllAnswers(v); };
+  $$("[data-aa]", v).forEach((b) => (b.onclick = async () => {
+    const cur = b.dataset.st; await review(Number(b.dataset.m), S.aaT, Number(b.dataset.i), b.dataset.f, cur === "ok" ? "ko" : "ok");
+    toast(cur === "ok" ? "✗ Réponse refusée" : "✓ Réponse acceptée");
+  }));
+}
+
 /* ---- Onglet Classement ---- */
 function tabScores(v) {
   const d = S.data, g = d.game;
   if (g.status === "setup") { v.innerHTML = '<div class="card"><p class="muted">Le classement apparaîtra ici pendant la partie. Il n\'est visible que sur votre téléphone.</p></div>'; return; }
   v.innerHTML = '<div class="card"><h3>🏆 Podium actuel</h3>' + podiumHtml(d.ranking) + '<p class="muted small">🤫 Visible uniquement sur ce téléphone. Les équipes et l\'écran géant ne voient pas les points' + (g.showRanking ? " (sauf le podium final, actuellement affiché)" : "") + ".</p></div>" + rankTable(d.ranking, d.setup) +
+    allAnswersHtml(d) +
     '<div class="card"><button class="btn ghost" id="sExp">⬇️ Exporter les résultats (CSV)</button></div>';
-  bindAdjust(v);
+  bindAdjust(v); bindAllAnswers(v);
   $("#sExp").onclick = exportCsv;
 }
 
@@ -2753,7 +2818,57 @@ function bindPhotoStrip(v) {
   $$("[data-shp]", v).forEach((b) => (b.onclick = () => { const id = Number(b.dataset.shp); gameAct("showPhoto", { id: S.pub.showPhoto === id ? null : id }); }));
   if ($("#shpOff", v)) $("#shpOff", v).onclick = () => gameAct("showPhoto", { id: null });
 }
+/* 👥 Équipes pendant la partie : on ajoute, retire, renomme, change de téléphone… sans rien remettre à zéro */
+async function liveTeam(op, body) {
+  try { const r = await api("/teams/live", { method: "POST", body: Object.assign({ op }, body || {}) }); S.draft = null; S.lastSig = ""; await pollNow(); return r; }
+  catch (e) { toast(e.message, 3500); return null; }
+}
+function liveQr(t) {
+  const url = teamUrl(t), ok = S.pub && (S.pub.teams.find((x) => x.id === t.id) || {}).joined;
+  openModal('<h3>📱 N°' + t.id + " – " + esc(t.name) + '</h3><p class="small">Faites scanner ce QR code par le <b>nouveau téléphone</b> : il reprend l\'équipe <b>avec ses points et ses réponses</b>. Rien n\'est perdu, rien n\'est remis à zéro.</p><div style="background:#fff;border-radius:12px;padding:12px;max-width:300px;margin:8px auto">' + qrSvg(url) + '</div><p class="center small muted">Code de l\'équipe : <b>' + esc(t.code) + "</b></p>" +
+    '<details style="margin:8px 0"><summary class="small">L\'ancien téléphone ne doit plus répondre ?</summary><p class="small muted">« Nouveau code » change le QR code : l\'ancien téléphone est déconnecté, et la feuille imprimée de cette équipe ne marche plus. Faites alors scanner le nouveau QR ci-dessus.</p><button class="btn ghost sm" id="lqNew">🔄 Nouveau code (déconnecte l\'ancien téléphone)</button></details>' +
+    '<div class="row end"><button class="btn" id="lqOk">Fermer</button></div>', (b) => {
+    $("#lqOk", b).onclick = closeModal;
+    $("#lqNew", b).onclick = async () => {
+      if (!(await confirmBox("Changer le code de « " + esc(t.name) + " » ? L'ancien téléphone sera déconnecté (les points et réponses de l'équipe sont gardés).", "Changer le code"))) return liveQr(t);
+      const r = await liveTeam("recode", { id: t.id }); if (r && r.team) { toast("✓ Nouveau QR code"); liveQr(r.team); }
+    };
+  });
+}
+function tabTeamsLive(v) {
+  const d = S.data, T = d.setup.teams, R = d.ranking || [];
+  let h = '<div class="card"><h3>👥 Équipes pendant la partie</h3><p class="small">La partie continue : <b>rien n\'est remis à zéro</b>, les points déjà gagnés restent. Ajoutez quelqu\'un qui arrive, retirez une équipe qui s\'en va, ou passez une équipe sur un autre téléphone.</p>' +
+    '<button class="btn big" id="ltAdd">➕ Ajouter une équipe / un joueur</button><p class="muted small">Elle part de 0 point. Pour lui donner un coup de pouce, mettez un bonus dans 🏆 Classement (colonne « Ajust. »).</p></div>';
+  h += T.map((t) => {
+    const pp = S.pub && S.pub.teams.find((x) => x.id === t.id) || {}, r = R.find((x) => x.id === t.id);
+    return '<div class="tcard"><div class="hd"><span>' + avHtml(S.pub, t.id) + "</span><b>N°" + t.id + '</b><span class="grow" style="flex:1;font-weight:700">' + esc(t.name) + '</span><span class="chip ' + (pp.joined ? "ok" : "") + '">' + (pp.joined ? "📱 connectée" : "⏳ pas connectée") + "</span></div>" +
+      '<div class="muted small" style="margin:4px 0">' + (t.members.length ? esc(t.members.join(", ")) : "Aucun nom de membre") + (r ? " · <b>" + pts(r.total) + "</b>" : "") + "</div>" +
+      '<div class="row" style="margin:6px 0 0"><button class="btn alt sm" data-lq="' + t.id + '">📱 QR code / autre téléphone</button><button class="btn ghost sm" data-led="' + t.id + '">✏️ Nom / membres</button><button class="btn ghost sm" data-ldel="' + t.id + '" style="color:var(--ko)">🗑 Retirer</button></div></div>';
+  }).join("");
+  v.innerHTML = h;
+  const byId = (id) => T.find((x) => x.id === Number(id));
+  $("#ltAdd").onclick = async () => {
+    const n = await ask("Nom de la nouvelle équipe (ou du joueur)", { placeholder: "Ex. Les Retardataires", help: "Laissez vide pour « Équipe N » : elle pourra choisir son nom sur son téléphone… mais le nom est figé une fois la partie lancée, alors autant le taper ici." });
+    if (n === null) return;
+    const mem = await ask("Qui joue dans cette équipe ? (facultatif)", { placeholder: "Prénoms séparés par des virgules" });
+    const r = await liveTeam("add", { name: n, members: mem || "" });
+    if (r && r.team) { toast("✓ « " + r.team.name + " » ajoutée"); liveQr(r.team); }
+  };
+  $$("[data-lq]", v).forEach((b) => (b.onclick = () => liveQr(byId(b.dataset.lq))));
+  $$("[data-led]", v).forEach((b) => (b.onclick = async () => {
+    const t = byId(b.dataset.led);
+    const n = await ask("Nom de l'équipe N°" + t.id, { value: t.name }); if (n === null) return;
+    const mem = await ask("Membres de « " + (n || t.name) + " »", { value: t.members.join(", "), placeholder: "Prénoms séparés par des virgules", help: "Ajoutez ou enlevez qui vous voulez." }); if (mem === null) return;
+    if (await liveTeam("edit", { id: t.id, name: n || t.name, members: mem })) toast("✓ Équipe mise à jour");
+  }));
+  $$("[data-ldel]", v).forEach((b) => (b.onclick = async () => {
+    const t = byId(b.dataset.ldel);
+    if (!(await confirmBox("Retirer « " + esc(t.name) + " » de la partie ? Elle disparaît du classement et son téléphone est déconnecté. Les autres équipes ne sont pas touchées.", "Retirer", true))) return;
+    if (await liveTeam("del", { id: t.id })) toast("Équipe retirée");
+  }));
+}
 function tabEquipes(v) {
+  if (S.data && S.data.game && S.data.game.status === "running") return tabTeamsLive(v);
   const di = drawInfo(), teams = S.draft.teams, ppl = S.people;
   let h = lockBanner() + '<div class="card"><h3>1. La liste des invités</h3>' +
     '<div class="row"><label class="btn alt"><input type="file" id="fImp" accept=".xlsx,.xls,.xlsm,.ods,.csv,.txt" hidden>📂 Importer un fichier Excel</label><button class="btn ghost" id="bPaste">✍️ Coller ou taper une liste</button></div>' +
@@ -3155,7 +3270,7 @@ function tabManches(v) {
       '<input class="mt" value="' + esc(m.title) + '" placeholder="Titre de la manche" maxlength="60" style="margin-top:6px">' +
       '<div class="row"><select class="msty grow" style="flex:2">' + thOpts(m) + '</select><select class="mmul" style="flex:1">' + [1, 2, 3].map((x) => '<option value="' + x + '"' + (Number(m.mult) === x ? " selected" : "") + ">Points ×" + x + "</option>").join("") + "</select></div>" +
       '<div class="row"><span class="muted small">🎶 Ambiance correction :</span><select class="mamb" style="flex:1">' + tubeOpts(m.amb) + "</select></div>" +
-      '<div class="row"><span class="muted small">2e réponse :</span><select class="ml2" style="flex:1"><option' + (m.label2 !== "Film ou dessin animé" ? " selected" : "") + ">Artiste</option><option" + (m.label2 === "Film ou dessin animé" ? " selected" : "") + ">Film ou dessin animé</option></select></div>" +
+      '<div class="row"><span class="muted small">On devine :</span><select class="ml2" style="flex:1">' + [["Artiste", "le titre + l\'artiste"], ["Film ou dessin animé", "🎬 le film / dessin animé seulement"], ["Série ou émission", "📺 la série / l\'émission seulement"]].map(([k, l]) => '<option value="' + k + '"' + ((m.label2 || "Artiste") === k ? " selected" : "") + ">" + l + "</option>").join("") + "</select></div>" +
       (m.songs.length ? m.songs.map((s, j) => songCard(s, j, m)).join("") : '<p class="muted small" style="padding:8px 0">Aucun morceau : « 🎲 Tirer au sort » ou « + Morceau vide ».</p>') +
       '<div class="row"><button class="btn ghost sm" data-a="draw">🎲 Tirer au sort</button><button class="btn ghost sm" data-a="addlib">+ Morceau du style</button><button class="btn ghost sm" data-a="adds">+ Morceau vide</button></div></div>';
   });
