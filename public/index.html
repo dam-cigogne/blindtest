@@ -276,6 +276,8 @@ ol.pl{padding-left:22px;margin:6px 0}ol.pl li{margin:5px 0}ol.pl li.done{opacity
 .mcard.sel.on{border-color:var(--pri);background:rgba(255,79,163,.12)}.mcard.sel.on .ck{background:var(--pri);border-color:var(--pri);color:#fff}
 #mSelBar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--card);border-top:2px solid var(--pri);padding:10px 12px calc(10px + env(safe-area-inset-bottom));box-shadow:0 -8px 24px rgba(0,0,0,.5)}
 #mSelBar .sbt{display:flex;align-items:center;gap:8px;margin-bottom:8px}#mSelBar .sbt b{flex:1}#mSelBar .sbb{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.chip.lv1{color:#2ecc8f;border-color:#2ecc8f}.chip.lv2{color:#ffcf4a;border-color:#ffcf4a}.chip.lv3{color:#ff5a5a;border-color:#ff5a5a}.chip.lv4{color:#fff;background:#7a1d3a;border-color:#ff5a5a}
+.pklv button.on{background:var(--pri)!important;border-color:var(--pri)!important;color:#fff!important;font-weight:800}
 #printRoot{display:none}
 #verBar{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:98;background:var(--ok);color:#06281c;font-weight:800;text-align:center;padding:14px;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.5);cursor:pointer}
 body.printing #verBar{display:none}
@@ -541,7 +543,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-11-30-01h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
+const APP_V = "2026-11-30-02h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
 function appVersionCheck(p) {
   if (!p || !p.app || p.app === APP_V || S.appWarned) return;
   const r = S.sess && S.sess.role;
@@ -1972,9 +1974,9 @@ function packGen(o) {
   const used = new Set(), cnt = {};
   return order.slice(0, o.n).map((th, i) => {
     cnt[th.id] = (cnt[th.id] || 0) + 1;
-    const songs = pickFrom(th.songs, o.k, used); songs.forEach((x) => used.add(sKey(x)));
+    const songs = lvPick(th.songs, o.k, used, o.lvl || 0); songs.forEach((x) => used.add(sKey(x)));
     const fin = o.fin && i === o.n - 1 && o.n > 1;
-    return { title: (fin ? "Finale – " : "") + th.title + (cnt[th.id] > 1 ? " (" + cnt[th.id] + ")" : ""), mult: fin ? 2 : 1, label2: th.label2, theme: th.id, songs };
+    return { title: (fin ? "Finale – " : "") + th.title + (cnt[th.id] > 1 ? " (" + cnt[th.id] + ")" : ""), mult: fin ? 2 : 1, label2: th.label2, theme: th.id, lvl: o.lvl || 0, songs };
   });
 }
 function packMaker(v) {
@@ -1991,7 +1993,7 @@ function packMaker(v) {
       const i = Number(b.dataset.pkr), m = res[i], ex = new Set();
       res.forEach((x, j) => { if (j !== i) x.songs.forEach((y) => ex.add(sKey(y))); });
       m.songs.forEach((y) => ex.add(sKey(y)));
-      const th = LIB.themes.find((t) => t.id === m.theme); const got = pickFrom(th.songs, P.k, ex);
+      const th = LIB.themes.find((t) => t.id === m.theme); const got = lvPick(th.songs, P.k, ex, P.lvl || 0);
       if (got.length < P.k) return toast("Plus assez d'autres morceaux dans ce style");
       m.songs = got; b.closest(".pkm").querySelector(".small").innerHTML = got.map((x) => esc(x.t) + " – " + esc(x.a)).join(" · ");
     }));
@@ -2000,6 +2002,7 @@ function packMaker(v) {
   openModal('<h3>🎲 Créer un pack au hasard</h3>' +
     '<p class="small muted">① Combien de manches ? ② Quelles catégories ? ③ Relancez autant que vous voulez, puis « Utiliser ce pack ».</p>' +
     stp("n", P.n, "① Manches") + stp("k", P.k, "Morceaux par manche") +
+    '<p class="small" style="margin:8px 0 2px"><b>🎚 Niveau</b></p><div class="dzchips pklv">' + LV.map((l, i) => '<button data-pklv="' + i + '"' + ((P.lvl || 0) === i ? ' class="on"' : "") + ">" + (l[0] ? l[0] + " " : "") + l[1] + "</button>").join("") + '</div><p class="small muted" id="pkLvD">' + LVDESC[P.lvl || 0] + "</p>" +
     '<label class="row small" style="margin:4px 0"><input type="checkbox" id="pkFin" style="width:auto"' + (P.fin ? " checked" : "") + '> Dernière manche = finale (points ×2)</label>' +
     '<p class="small" style="margin:8px 0 2px"><b>② Catégories</b> <button class="btn ghost sm" id="pkAll">Toutes</button> <button class="btn ghost sm" id="pkNone">Aucune</button></p>' +
     '<div class="dzchips pkc">' + LIB.themes.map((t) => '<button data-pkc="' + t.id + '"' + (P.cats.includes(t.id) ? ' class="on"' : "") + ">" + esc(t.title) + "</button>").join("") + "</div>" +
@@ -2011,6 +2014,7 @@ function packMaker(v) {
       P[id] = Math.max(lim[0], Math.min(lim[1], P[id] + Number(d))); $("#pk_" + id, box).textContent = P[id]; dur(); draw(box);
     }));
     $("#pkFin", box).onchange = (e) => { P.fin = e.target.checked; draw(box); };
+    $$("[data-pklv]", box).forEach((b) => (b.onclick = () => { P.lvl = Number(b.dataset.pklv); $$("[data-pklv]", box).forEach((x) => x.classList.toggle("on", x === b)); $("#pkLvD", box).textContent = LVDESC[P.lvl]; draw(box); }));
     const syncCats = () => $$("[data-pkc]", box).forEach((b) => b.classList.toggle("on", P.cats.includes(b.dataset.pkc)));
     $$("[data-pkc]", box).forEach((b) => (b.onclick = () => { const id = b.dataset.pkc; P.cats = P.cats.includes(id) ? P.cats.filter((x) => x !== id) : P.cats.concat(id); syncCats(); draw(box); }));
     $("#pkAll", box).onclick = () => { P.cats = LIB.themes.map((t) => t.id); syncCats(); draw(box); };
@@ -2076,12 +2080,12 @@ function kidsManches() {
   ];
 }
 // Packs thématiques : [style, titre, ×points]
-function themePack(spec) {
+function themePack(spec, lvl) {
   const ex = new Set(), th = (id) => LIB.themes.find((t) => t.id === id);
-  return spec.filter(([id]) => th(id)).map(([id, title, mult]) => { const got = pickFrom(th(id).songs, 5, ex); got.forEach((x) => ex.add(sKey(x))); return { title, mult: mult || 1, label2: th(id).label2, theme: id, songs: got }; });
+  return spec.filter(([id]) => th(id)).map(([id, title, mult]) => { const got = lvPick(th(id).songs, 5, ex, lvl || 0); got.forEach((x) => ex.add(sKey(x))); return { title, mult: mult || 1, label2: th(id).label2, theme: id, lvl: lvl || 0, songs: got }; });
 }
 const PACKS = {
-  expert: { name: "💀 Pack expert (haut niveau)", desc: "6 manches de 5 : Expert, Chanson française classique, Disco & Funk, Séries TV, Jeux vidéo, finale Expert ×2.", chrono: [5, 12],
+  expert: { name: "💀 Pack expert (hyper dur)", desc: "6 manches de 5 au niveau 💀 Hyper dur (morceaux pointus, extraits de 4 s pris au hasard) : Expert, Chanson française classique, Disco & Funk, Séries TV, Jeux vidéo, finale Expert ×2.", lvl: 4, chrono: null,
     spec: [["expert", "Expert"], ["chanson", "Chanson française classique"], ["disco", "Disco & Funk"], ["series", "Séries TV"], ["jeux", "Jeux vidéo"], ["expert", "Finale – Expert", 2]] },
   noel: { name: "🎄 Pack Noël", desc: "7 manches de 5 : Noël, Années 80, Disco & Funk, Variété française, Séries TV, Années 2000, finale Noël ×2.", chrono: null,
     spec: [["noel", "Noël"], ["s80", "Années 80"], ["disco", "Disco & Funk"], ["fr", "Variété française"], ["series", "Séries TV"], ["s00", "Années 2000"], ["noel", "Finale – Noël", 2]] },
@@ -3196,7 +3200,31 @@ function pickFrom(pool, n, exclude) {
   pickFrom.reused = got.filter((s) => pl.has(sKey(s))).length;
   return got;
 }
-function pickSongs(themeId, n, exclude) { const th = themeById(themeId); return th ? pickFrom(th.songs, n, exclude) : []; }
+function pickSongs(themeId, n, exclude, lvl) { const th = themeById(themeId); return th ? lvPick(th.songs, n, exclude, lvl) : []; }
+// 🎚 Niveaux de difficulté : 1 Facile · 2 Moyen · 3 Difficile · 4 Hyper dur
+const LV = [["", "Normal"], ["🟢", "Facile"], ["🟡", "Moyen"], ["🔴", "Difficile"], ["💀", "Hyper dur"]];
+const LVDESC = ["morceaux au hasard, passage et durée habituels", "les plus grands tubes, extrait de 15 s sur le refrain", "tubes connus et moins connus, extrait habituel", "morceaux moins connus, extrait de 7 s pris n'importe où (pas forcément le refrain)", "morceaux pointus, extrait de 4 s pris au hasard dans le morceau"];
+// rang de chaque morceau dans son style : les premiers de la liste sont les plus connus
+(function () { LIB.themes.forEach((t) => { const n = t.songs.length; t.songs.forEach((x, i) => { const r = i / n; x.lv = t.expert ? 3 : r < 0.4 ? 1 : r < 0.75 ? 2 : 3; if (t.kids && x.lv > 2) x.lv = 2; }); }); })();
+function lvPool(songs, lvl) {
+  if (!lvl || lvl === 2 || !songs.some((x) => x.lv)) return songs;
+  return songs.filter((x) => (lvl === 1 ? x.lv === 1 : lvl === 3 ? x.lv >= 2 : x.lv === 3));
+}
+function lvApply(list, lvl) {
+  return list.map((x) => {
+    const y = Object.assign({}, x); delete y.lv;
+    if (lvl === 1) { y.o = 0; y.d = 15; }
+    else if (lvl === 3) { y.d = 7; y.o = 5 + Math.floor(Math.random() * 14); }
+    else if (lvl === 4) { y.d = 4; y.o = 3 + Math.floor(Math.random() * 20); }
+    return y;
+  });
+}
+function lvPick(songs, n, exclude, lvl) {
+  let got = pickFrom(lvPool(songs, lvl), n, exclude);
+  if (got.length < n && lvl) { const ex = new Set(exclude); got.forEach((x) => ex.add(sKey(x))); got = got.concat(pickFrom(songs, n - got.length, ex)); }
+  return lvl ? lvApply(got, lvl) : got.map((x) => { const y = Object.assign({}, x); delete y.lv; return y; });
+}
+const lvChip = (l) => (l ? ' <span class="chip lv' + l + '">' + LV[l][0] + " " + LV[l][1] + "</span>" : "");
 S.dzCache = {};
 async function dzTracks(id) {
   if (S.dzCache[id]) return S.dzCache[id];
@@ -3205,8 +3233,8 @@ async function dzTracks(id) {
   S.dzCache[id] = r.tracks; return r.tracks;
 }
 async function drawSongs(m, n, exclude) {
-  if (isDz(m.theme)) return pickFrom(await dzTracks(m.theme.slice(3)), n, exclude);
-  return pickSongs(m.theme, n, exclude);
+  if (isDz(m.theme)) { const got = pickFrom(await dzTracks(m.theme.slice(3)), n, exclude); return m.lvl ? lvApply(got, m.lvl) : got; }
+  return pickSongs(m.theme, n, exclude, m.lvl || 0);
 }
 const reusedMsg = () => (pickFrom.reused ? " (" + plural(pickFrom.reused, "morceau déjà joué", "morceaux déjà joués") + " : plus assez de nouveaux)" : "");
 // Choisir une playlist Deezer comme source de morceaux
@@ -3418,12 +3446,13 @@ function tabManches(v) {
       return;
     }
     if (!S.mOpen.has(m)) {
-      h += '<div class="mcard fold" data-m="' + i + '"><div class="mrow"><span class="grip keep" data-grip="' + i + '" title="Glisser pour déplacer">☰</span><div class="mtx keep" data-a="tog"><b>' + (i + 1) + " · " + esc(m.title || "Manche " + (i + 1)) + (m.mult > 1 ? ' <span class="chip warn">×' + m.mult + "</span>" : "") + '</b><span class="muted small">' + esc(sty) + " · " + plural(m.songs.length, "morceau", "morceaux") + '</span></div><button class="btn ghost sm keep" data-a="tog" aria-label="Ouvrir">▾</button></div></div>';
+      h += '<div class="mcard fold" data-m="' + i + '"><div class="mrow"><span class="grip keep" data-grip="' + i + '" title="Glisser pour déplacer">☰</span><div class="mtx keep" data-a="tog"><b>' + (i + 1) + " · " + esc(m.title || "Manche " + (i + 1)) + (m.mult > 1 ? ' <span class="chip warn">×' + m.mult + "</span>" : "") + lvChip(m.lvl) + '</b><span class="muted small">' + esc(sty) + " · " + plural(m.songs.length, "morceau", "morceaux") + '</span></div><button class="btn ghost sm keep" data-a="tog" aria-label="Ouvrir">▾</button></div></div>';
       return;
     }
     h += '<div class="mcard open" data-m="' + i + '"><div class="mh"><div class="row" style="margin:0;flex-wrap:nowrap"><span class="grip keep" data-grip="' + i + '" title="Glisser pour déplacer">☰</span><b>Manche ' + (i + 1) + '</b></div><div class="row" style="margin:0"><button class="btn ghost sm keep" data-a="msave" title="Garder dans Mes manches">⭐</button><button class="btn ghost sm" data-a="up"' + (i === 0 ? " disabled" : "") + '>↑</button><button class="btn ghost sm" data-a="down"' + (i === M.length - 1 ? " disabled" : "") + '>↓</button><button class="btn ghost sm" data-a="delm">🗑</button><button class="btn ghost sm keep" data-a="tog" aria-label="Replier">▴</button></div></div>' +
       '<input class="mt" value="' + esc(m.title) + '" placeholder="Titre de la manche" maxlength="60" style="margin-top:6px">' +
       '<div class="row"><select class="msty grow" style="flex:2">' + thOpts(m) + '</select><select class="mmul" style="flex:1">' + [1, 2, 3].map((x) => '<option value="' + x + '"' + (Number(m.mult) === x ? " selected" : "") + ">Points ×" + x + "</option>").join("") + "</select></div>" +
+      '<div class="row"><span class="muted small">🎚 Niveau :</span><select class="mlvl" style="flex:1">' + LV.map((l, k) => '<option value="' + k + '"' + ((m.lvl || 0) === k ? " selected" : "") + ">" + (l[0] ? l[0] + " " : "") + l[1] + "</option>").join("") + "</select></div>" +
       '<div class="row"><span class="muted small">🎶 Ambiance correction :</span><select class="mamb" style="flex:1">' + tubeOpts(m.amb) + "</select></div>" +
       '<div class="row"><span class="muted small">On devine :</span><select class="ml2" style="flex:1">' + [["Artiste", "le titre + l\'artiste"], ["Film ou dessin animé", "🎬 le film / dessin animé seulement"], ["Jeu vidéo", "🎮 le jeu vidéo seulement"], ["Série ou émission", "📺 la série / l\'émission seulement"]].map(([k, l]) => '<option value="' + k + '"' + ((m.label2 || "Artiste") === k ? " selected" : "") + ">" + l + "</option>").join("") + "</select></div>" +
       (m.songs.length ? m.songs.map((s, j) => songCard(s, j, m)).join("") : '<p class="muted small" style="padding:8px 0">Aucun morceau : « 🎲 Tirer au sort » ou « + Morceau vide ».</p>') +
@@ -3455,18 +3484,19 @@ function tabManches(v) {
   [["mPkNoel", "noel"], ["mPkExp", "expert"]].forEach(([bid, k]) => { const bt = $("#" + bid); if (bt) bt.onclick = async () => {
     const P = PACKS[k];
     if (!(await confirmBox("Remplacer toutes les manches par le <b>" + P.name + "</b> ?<br>" + P.desc + "<br><br>Astuce : 🎛 Garder en combo ensuite pour le ressortir.", "Remplacer", true))) return;
-    S.draft.manches = themePack(P.spec);
+    S.draft.manches = themePack(P.spec, P.lvl);
     if (P.chrono && (await confirmBox("Mode difficile : extraits de <b>" + P.chrono[0] + " s</b> seulement et " + P.chrono[1] + " s pour écrire ?<br>(actuellement " + S.draft.extractSec + " s et " + S.draft.answerSec + " s)", "Oui, mode difficile", false, "Garder mon chrono"))) { S.draft.extractSec = P.chrono[0]; S.draft.answerSec = P.chrono[1]; }
     saveDraft(true); tabManches(v); toast(P.name + " prêt");
   }; });
   $("#mDef").onclick = async () => { if (await confirmBox("Remplacer toutes les manches par le pack par défaut (8 manches de 5 morceaux) ?", "Remplacer", true)) { S.draft.manches = defaultManches(); saveDraft(true); tabManches(v); } };
-  $("#mAdd").onclick = () => openModal("<h3>Nouvelle manche</h3><label class=\"f\">Style</label><select id=\"nSty\">" + LIB.themes.map((t) => '<option value="' + t.id + '">' + esc(t.title) + "</option>").join("") + '<option value="">Libre (je tape mes morceaux)</option></select><label class="f">Nombre de morceaux</label><input type="number" id="nNb" value="5" min="1" max="20"><div class="row end"><button class="btn ghost" id="nNo">Annuler</button><button class="btn" id="nOk">Ajouter</button></div>', (b) => {
+  $("#mAdd").onclick = () => openModal("<h3>Nouvelle manche</h3><label class=\"f\">Style</label><select id=\"nSty\">" + LIB.themes.map((t) => '<option value="' + t.id + '">' + esc(t.title) + "</option>").join("") + '<option value="">Libre (je tape mes morceaux)</option></select><label class="f">Nombre de morceaux</label><input type="number" id="nNb" value="5" min="1" max="20"><label class="f">🎚 Niveau</label><select id="nLv">' + LV.map((l, k) => '<option value="' + k + '">' + (l[0] ? l[0] + " " : "") + l[1] + " – " + LVDESC[k] + "</option>").join("") + '</select><div class="row end"><button class="btn ghost" id="nNo">Annuler</button><button class="btn" id="nOk">Ajouter</button></div>', (b) => {
     $("#nNo", b).onclick = closeModal;
     $("#nOk", b).onclick = () => {
       const id = $("#nSty", b).value, n = Math.max(1, Math.min(20, Number($("#nNb", b).value) || 5)), th = themeById(id);
-      const songs = th ? pickSongs(id, n, usedKeys(-1)) : Array.from({ length: n }, () => ({ t: "", a: "", h: "Refrain", at: [], aa: [] }));
+      const lvl = Number($("#nLv", b).value) || 0;
+      const songs = th ? pickSongs(id, n, usedKeys(-1), lvl) : Array.from({ length: n }, () => ({ t: "", a: "", h: "Refrain", at: [], aa: [] }));
       if (th && songs.length < n) toast("Seulement " + songs.length + " morceaux disponibles dans ce style");
-      const nm = { title: th ? th.title : "Nouvelle manche", mult: 1, label2: th ? th.label2 : "Artiste", theme: id, songs };
+      const nm = { title: th ? th.title : "Nouvelle manche", mult: 1, label2: th ? th.label2 : "Artiste", theme: id, lvl, songs };
       S.draft.manches.push(nm); S.mOpen.add(nm);
       closeModal(); saveDraft(true); tabManches(v);
     };
@@ -3483,7 +3513,7 @@ function tabManches(v) {
     else return;
     saveDraft();
   };
-  v.onchange = (e) => {
+  v.onchange = async (e) => {
     const c = e.target.closest(".mcard"); if (!c) return;
     const m = S.draft.manches[Number(c.dataset.m)], cl = e.target.classList;
     if (cl.contains("msty") && e.target.value === "__dz") {
@@ -3499,6 +3529,13 @@ function tabManches(v) {
     }
     if (cl.contains("msty")) { const od = m.dz; m.theme = e.target.value; delete m.dz; const th = themeById(m.theme); if (th) { m.label2 = th.label2; if (!m.title || LIB.themes.some((t) => t.title === m.title) || /^Nouvelle manche/.test(m.title) || (od && m.title === od.slice(0, 60))) m.title = th.title; } saveDraft(); tabManches(v); }
     else if (cl.contains("mmul")) { m.mult = Number(e.target.value); saveDraft(); }
+    else if (cl.contains("mlvl")) {
+      const L = Number(e.target.value); m.lvl = L;
+      const redraw = hasSource(m) && (await confirmBox("Niveau <b>" + (LV[L][0] ? LV[L][0] + " " : "") + LV[L][1] + "</b> : " + LVDESC[L] + ".<br><br>Tirer au sort de nouveaux morceaux adaptés à ce niveau ?", "🎲 Tirer au sort", false, "Garder mes morceaux"));
+      if (redraw) { try { const n = m.songs.length || 5; m.songs = await drawSongs(m, n, usedKeys(Number(c.dataset.m))); } catch (er) { toast(er.message, 3500); } }
+      else m.songs = lvApply(m.songs, L); // on garde les morceaux, on adapte le passage et la durée
+      saveDraft(true); tabManches(v); toast("🎚 Niveau : " + LV[L][1]);
+    }
     else if (cl.contains("ml2")) { m.label2 = e.target.value; saveDraft(); tabManches(v); }
     else if (cl.contains("mamb")) { tubePick(e.target, m.amb).then((song) => { if (song === undefined) return; m.amb = song ? { t: song.t, a: song.a } : null; saveDraft(true); toast(song ? "🎶 Ambiance de la manche : " + song.t : "🎲 Ambiance au hasard pour cette manche", 2500); }); }
   };

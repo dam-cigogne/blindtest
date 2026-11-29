@@ -10,7 +10,7 @@ const json = (o, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-const APP_V = "2026-11-30-01h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
+const APP_V = "2026-11-30-02h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
 const defaultSetup = () => ({
   name: "Blind test",
   codes: { anim: null, dj: null },
@@ -202,6 +202,7 @@ function cleanManches(arr) {
     label2: clip(m.label2, 40) || "Artiste",
     theme: clip(m.theme, 24),
     dz: clip(m.dz, 80),
+    lvl: Math.max(0, Math.min(4, Math.round(Number(m.lvl) || 0))) || undefined, // 🎚 niveau de difficulté
     amb: m.amb && m.amb.t ? { t: clip(m.amb.t, 100), a: clip(m.amb.a, 100) } : null,
     songs: (Array.isArray(m.songs) ? m.songs : []).slice(0, 20).map((x) => ({
       t: clip(x.t, 100), a: clip(x.a, 100), h: clip(x.h, 80), at: cleanList(x.at), aa: cleanList(x.aa), pv: cleanPv(x.pv),
