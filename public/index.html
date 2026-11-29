@@ -541,7 +541,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-11-30-00h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
+const APP_V = "2026-11-30-01h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
 function appVersionCheck(p) {
   if (!p || !p.app || p.app === APP_V || S.appWarned) return;
   const r = S.sess && S.sess.role;
@@ -2075,6 +2075,17 @@ function kidsManches() {
     mk("kados", "Tubes ados (2)", 1), mk("kdisney", "Disney & Pixar (2)", 1), mk("kados", "Finale – Tubes ados", 2),
   ];
 }
+// Packs thématiques : [style, titre, ×points]
+function themePack(spec) {
+  const ex = new Set(), th = (id) => LIB.themes.find((t) => t.id === id);
+  return spec.filter(([id]) => th(id)).map(([id, title, mult]) => { const got = pickFrom(th(id).songs, 5, ex); got.forEach((x) => ex.add(sKey(x))); return { title, mult: mult || 1, label2: th(id).label2, theme: id, songs: got }; });
+}
+const PACKS = {
+  expert: { name: "💀 Pack expert (haut niveau)", desc: "6 manches de 5 : Expert, Chanson française classique, Disco & Funk, Séries TV, Jeux vidéo, finale Expert ×2.", chrono: [5, 12],
+    spec: [["expert", "Expert"], ["chanson", "Chanson française classique"], ["disco", "Disco & Funk"], ["series", "Séries TV"], ["jeux", "Jeux vidéo"], ["expert", "Finale – Expert", 2]] },
+  noel: { name: "🎄 Pack Noël", desc: "7 manches de 5 : Noël, Années 80, Disco & Funk, Variété française, Séries TV, Années 2000, finale Noël ×2.", chrono: null,
+    spec: [["noel", "Noël"], ["s80", "Années 80"], ["disco", "Disco & Funk"], ["fr", "Variété française"], ["series", "Séries TV"], ["s00", "Années 2000"], ["noel", "Finale – Noël", 2]] },
+};
 const isLocked = () => !!(S.data && S.data.game && S.data.game.status === "running");
 
 function renderAnim(app) {
@@ -3397,7 +3408,7 @@ function tabManches(v) {
   let h = lockBanner() + (ml ? '<div class="lock keep">🔒 <b>Manches verrouillées</b> : rien ne peut être modifié par erreur. <button class="btn ghost sm keep" id="mUnlock">🔓 Déverrouiller</button></div>' : "") + '<div class="card"><b>' + plural(M.length, "manche") + " · " + plural(nS, "morceau", "morceaux") + "</b> · durée estimée ≈ " + dur + " min" +
     '<div class="row"><button class="btn ok sm keep" id="mSaveP">💾 Enregistrer la partie</button>' + (isLocked() ? "" : (ml ? "" : '<button class="btn ghost sm keep" id="mLockB">🔒 Verrouiller les manches</button>')) + '<button class="btn sm keep" id="mCombo">🎛 Garder en combo</button><button class="btn alt sm keep" id="mLib">📚 Mes combos &amp; manches</button>' +
     '<button class="btn ghost sm keep" id="mSelB">☑ Sélectionner</button><button class="btn ghost sm keep" id="mOpenAll">' + (M.length && M.every((m) => S.mOpen.has(m)) ? "▴ Tout replier" : "▾ Tout déplier") + "</button></div>" +
-    '<details class="mtools"' + (S.mTools || !M.length ? " open" : "") + '><summary>🛠 Ajouter une manche, packs, playlist, extraits, durée</summary>' + durHtml(st) + '<div class="row"><button class="btn alt sm" id="mAdd">+ Ajouter une manche</button><button class="btn sm" id="mPack">🎲 Créer un pack au hasard</button><button class="btn ghost sm" id="mDef">↺ Pack par défaut (8 manches)</button><button class="btn ghost sm" id="mKids">🧒 Pack enfants 10-16 ans</button><button class="btn ghost sm keep" id="mCopy">📋 Copier la playlist</button><button class="btn ghost sm keep" id="mChk">🔊 Vérifier les extraits</button></div></details>' +
+    '<details class="mtools"' + (S.mTools || !M.length ? " open" : "") + '><summary>🛠 Ajouter une manche, packs, playlist, extraits, durée</summary>' + durHtml(st) + '<div class="row"><button class="btn alt sm" id="mAdd">+ Ajouter une manche</button><button class="btn sm" id="mPack">🎲 Créer un pack au hasard</button><button class="btn ghost sm" id="mDef">↺ Pack par défaut (8 manches)</button><button class="btn ghost sm" id="mKids">🧒 Pack enfants 10-16 ans</button><button class="btn ghost sm" id="mPkNoel">🎄 Pack Noël</button><button class="btn ghost sm" id="mPkExp">💀 Pack expert</button><button class="btn ghost sm keep" id="mCopy">📋 Copier la playlist</button><button class="btn ghost sm keep" id="mChk">🔊 Vérifier les extraits</button></div></details>' +
     '<p class="muted small">Touchez une manche pour l\'ouvrir. Glissez ☰ avec le doigt pour changer l\'ordre. Dans une manche : choisissez un style puis « 🎲 Tirer au sort », ▶ pour écouter, ✏️ pour modifier, ⭐ pour la garder dans « Mes manches ».</p></div>';
   M.forEach((m, i) => {
     const th = themeById(m.theme), sty = isDz(m.theme) ? "🌐 " + (m.dz || "Deezer") : th ? th.title : "Libre";
@@ -3414,7 +3425,7 @@ function tabManches(v) {
       '<input class="mt" value="' + esc(m.title) + '" placeholder="Titre de la manche" maxlength="60" style="margin-top:6px">' +
       '<div class="row"><select class="msty grow" style="flex:2">' + thOpts(m) + '</select><select class="mmul" style="flex:1">' + [1, 2, 3].map((x) => '<option value="' + x + '"' + (Number(m.mult) === x ? " selected" : "") + ">Points ×" + x + "</option>").join("") + "</select></div>" +
       '<div class="row"><span class="muted small">🎶 Ambiance correction :</span><select class="mamb" style="flex:1">' + tubeOpts(m.amb) + "</select></div>" +
-      '<div class="row"><span class="muted small">On devine :</span><select class="ml2" style="flex:1">' + [["Artiste", "le titre + l\'artiste"], ["Film ou dessin animé", "🎬 le film / dessin animé seulement"], ["Série ou émission", "📺 la série / l\'émission seulement"]].map(([k, l]) => '<option value="' + k + '"' + ((m.label2 || "Artiste") === k ? " selected" : "") + ">" + l + "</option>").join("") + "</select></div>" +
+      '<div class="row"><span class="muted small">On devine :</span><select class="ml2" style="flex:1">' + [["Artiste", "le titre + l\'artiste"], ["Film ou dessin animé", "🎬 le film / dessin animé seulement"], ["Jeu vidéo", "🎮 le jeu vidéo seulement"], ["Série ou émission", "📺 la série / l\'émission seulement"]].map(([k, l]) => '<option value="' + k + '"' + ((m.label2 || "Artiste") === k ? " selected" : "") + ">" + l + "</option>").join("") + "</select></div>" +
       (m.songs.length ? m.songs.map((s, j) => songCard(s, j, m)).join("") : '<p class="muted small" style="padding:8px 0">Aucun morceau : « 🎲 Tirer au sort » ou « + Morceau vide ».</p>') +
       '<div class="row"><button class="btn ghost sm" data-a="draw">🎲 Tirer au sort</button><button class="btn ghost sm" data-a="addlib">+ Morceau du style</button><button class="btn ghost sm" data-a="adds">+ Morceau vide</button></div></div>';
   });
@@ -3441,6 +3452,13 @@ function tabManches(v) {
     if (slow) { S.draft.extractSec = 15; S.draft.answerSec = 20; }
     saveDraft(true); tabManches(v); toast("🧒 Pack enfants prêt");
   };
+  [["mPkNoel", "noel"], ["mPkExp", "expert"]].forEach(([bid, k]) => { const bt = $("#" + bid); if (bt) bt.onclick = async () => {
+    const P = PACKS[k];
+    if (!(await confirmBox("Remplacer toutes les manches par le <b>" + P.name + "</b> ?<br>" + P.desc + "<br><br>Astuce : 🎛 Garder en combo ensuite pour le ressortir.", "Remplacer", true))) return;
+    S.draft.manches = themePack(P.spec);
+    if (P.chrono && (await confirmBox("Mode difficile : extraits de <b>" + P.chrono[0] + " s</b> seulement et " + P.chrono[1] + " s pour écrire ?<br>(actuellement " + S.draft.extractSec + " s et " + S.draft.answerSec + " s)", "Oui, mode difficile", false, "Garder mon chrono"))) { S.draft.extractSec = P.chrono[0]; S.draft.answerSec = P.chrono[1]; }
+    saveDraft(true); tabManches(v); toast(P.name + " prêt");
+  }; });
   $("#mDef").onclick = async () => { if (await confirmBox("Remplacer toutes les manches par le pack par défaut (8 manches de 5 morceaux) ?", "Remplacer", true)) { S.draft.manches = defaultManches(); saveDraft(true); tabManches(v); } };
   $("#mAdd").onclick = () => openModal("<h3>Nouvelle manche</h3><label class=\"f\">Style</label><select id=\"nSty\">" + LIB.themes.map((t) => '<option value="' + t.id + '">' + esc(t.title) + "</option>").join("") + '<option value="">Libre (je tape mes morceaux)</option></select><label class="f">Nombre de morceaux</label><input type="number" id="nNb" value="5" min="1" max="20"><div class="row end"><button class="btn ghost" id="nNo">Annuler</button><button class="btn" id="nOk">Ajouter</button></div>', (b) => {
     $("#nNo", b).onclick = closeModal;
