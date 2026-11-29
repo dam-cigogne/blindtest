@@ -271,6 +271,7 @@ ol.pl{padding-left:22px;margin:6px 0}ol.pl li{margin:5px 0}ol.pl li.done{opacity
 .mcard{transition:transform .15s ease}.mcard.drag{transition:none;position:relative;z-index:6;box-shadow:0 10px 28px rgba(0,0,0,.55);border-color:var(--pri);background:var(--card)}
 .mcard.open{border-color:var(--alt)}
 .mtools{margin:8px 0 0}.mtools summary{cursor:pointer;color:var(--mu);font-size:.92rem;padding:6px 0}
+.mrow,.mcard .mh{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}.mcard.press{transform:scale(.98);border-color:var(--pri);transition:transform .5s ease,border-color .5s}
 #printRoot{display:none}
 #verBar{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:98;background:var(--ok);color:#06281c;font-weight:800;text-align:center;padding:14px;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.5);cursor:pointer}
 body.printing #verBar{display:none}
@@ -536,7 +537,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-11-29-22h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
+const APP_V = "2026-11-29-23h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
 function appVersionCheck(p) {
   if (!p || !p.app || p.app === APP_V || S.appWarned) return;
   const r = S.sess && S.sess.role;
@@ -3476,6 +3477,7 @@ function tabManches(v) {
   v.onclick = async (e) => {
     const b = e.target.closest("[data-a]"); if (!b || (b.disabled && b.dataset.a !== "edit")) return;
     const c = b.closest(".mcard"); const i = Number(c.dataset.m); const m = S.draft.manches[i]; const a = b.dataset.a;
+    if (a === "tog" && S.lpBlock && Date.now() - S.lpBlock < 800) return;
     if (a === "tog") { if (S.mOpen.has(m)) S.mOpen.delete(m); else S.mOpen.add(m); const y = pgY(); tabManches(v); keepScroll(y); return; }
     if (a === "msave") return mlibSave(m);
     if (a === "up" && i > 0) { [M[i - 1], M[i]] = [M[i], M[i - 1]]; }
@@ -3524,10 +3526,45 @@ function tabManches(v) {
     try { await api("/mlib", { method: "POST", body: { manches: cur, combo: true, name } }); toast("🎛 Combo « " + name + " » gardé (" + plural(cur.length, "manche") + ")", 3000); } catch (e) { toast(e.message, 3500); }
   });
   on("mOpenAll", () => { const all = M.length && M.every((m) => S.mOpen.has(m)); if (all) S.mOpen.clear(); else M.forEach((m) => S.mOpen.add(m)); tabManches(v); });
+  mLongPress(v, ml);
   if (!isLocked() && !ml) mDrag(v);
   else $$(".grip", v).forEach((g) => g.classList.add("off"));
   fillCovers(v);
   if (keepY) keepScroll(keepY);
+}
+
+// Appui long sur une manche (ou clic droit) : menu Supprimer / Garder / Dupliquer
+function mLongPress(v, ml) {
+  $$(".mcard .mrow, .mcard .mh", v).forEach((row) => {
+    let t = null, x0 = 0, y0 = 0;
+    const card = row.closest(".mcard"), i = Number(card.dataset.m);
+    const cancel = () => { clearTimeout(t); t = null; card.classList.remove("press"); };
+    const fire = () => { cancel(); S.lpBlock = Date.now(); if (navigator.vibrate) navigator.vibrate(30); mMenu(v, i, ml); };
+    row.addEventListener("pointerdown", (e) => {
+      if (e.target.closest("button,input,select,.grip")) return;
+      x0 = e.clientX; y0 = e.clientY; card.classList.add("press"); t = setTimeout(fire, 550);
+    });
+    row.addEventListener("pointermove", (e) => { if (t && (Math.abs(e.clientX - x0) > 10 || Math.abs(e.clientY - y0) > 10)) cancel(); });
+    ["pointerup", "pointercancel", "pointerleave"].forEach((ev) => row.addEventListener(ev, () => { if (t) cancel(); }));
+    row.addEventListener("contextmenu", (e) => { if (e.target.closest("input,select")) return; e.preventDefault(); fire(); });
+  });
+}
+function mMenu(v, i, ml) {
+  const M = S.draft.manches, m = M[i]; if (!m) return;
+  const lk = isLocked() || ml;
+  openModal("<h3>" + (i + 1) + " · " + esc(m.title || "Manche " + (i + 1)) + '</h3><p class="muted small">' + plural(m.songs.length, "morceau", "morceaux") + (m.mult > 1 ? " · points ×" + m.mult : "") + "</p>" +
+    (lk ? '<p class="small" style="color:var(--warn)">🔒 Manches verrouillées' + (isLocked() ? " (partie en cours)" : "") + " : suppression et duplication désactivées.</p>" : "") +
+    '<div class="list"><button class="btn ko" id="mmDel"' + (lk ? " disabled" : "") + '>🗑 Supprimer la manche</button><button class="btn ghost" id="mmDup"' + (lk ? " disabled" : "") + '>📄 Dupliquer</button><button class="btn ghost" id="mmKeep">⭐ Garder dans Mes manches</button><button class="btn ghost" id="mmOpen">' + (S.mOpen && S.mOpen.has(m) ? "▴ Replier" : "▾ Ouvrir") + '</button></div><div class="row end"><button class="btn" id="mmX">Annuler</button></div>', (b) => {
+    $("#mmX", b).onclick = closeModal;
+    $("#mmOpen", b).onclick = () => { closeModal(); if (S.mOpen.has(m)) S.mOpen.delete(m); else S.mOpen.add(m); tabManches(v); };
+    $("#mmKeep", b).onclick = () => { closeModal(); mlibSave(m); };
+    $("#mmDup", b).onclick = () => { closeModal(); const c = clone(m); c.title = (m.title || "Manche") + " (copie)"; M.splice(i + 1, 0, c); saveDraft(true); tabManches(v); toast("📄 Manche dupliquée en " + (i + 2) + (i + 2 === 1 ? "re" : "e") + " position"); };
+    $("#mmDel", b).onclick = async () => {
+      closeModal();
+      if (!(await confirmBox("Supprimer la manche " + (i + 1) + " – <b>" + esc(m.title) + "</b> (" + plural(m.songs.length, "morceau", "morceaux") + ") ?<br>Astuce : ⭐ Garder avant, pour pouvoir la remettre plus tard.", "🗑 Supprimer", true))) return;
+      M.splice(i, 1); S.mOpen.delete(m); saveDraft(true); const y = pgY(); tabManches(v); keepScroll(y); toast("🗑 Manche supprimée");
+    };
+  });
 }
 
 // ☰ Glisser-déposer des manches au doigt (souris aussi)
