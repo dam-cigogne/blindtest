@@ -10,7 +10,7 @@ const json = (o, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-const APP_V = "2026-11-29-11h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
+const APP_V = "2026-11-29-12h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
 const defaultSetup = () => ({
   name: "Blind test",
   codes: { anim: null, dj: null },
@@ -560,6 +560,17 @@ export class Soiree extends DurableObject {
         adjust: this.adjust,
         doubts: this.setup.manches.map((_, i) => this.doubtCount(i)),
         played: this.played,
+        // 📝 réponses en direct de la manche en cours, déjà jugées (pour la tablette de l'animateur)
+        live: (() => {
+          const g = this.game, cur = this.setup.manches[g.m];
+          if (g.status !== "running" || !cur || g.states[g.m] !== "open") return null;
+          const out = {};
+          this.setup.teams.forEach((t) => {
+            const ans = (this.answers[g.m] || {})[t.id] || [];
+            out[t.id] = cur.songs.map((sg, i) => { const x = ans[i] || {}; return (x.t || x.a) ? judgeSong(x, sg, isOne(cur)) : null; });
+          });
+          return out;
+        })(),
       });
     }
 

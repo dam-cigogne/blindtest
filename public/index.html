@@ -256,6 +256,16 @@ ol.pl{padding-left:22px;margin:6px 0}ol.pl li{margin:5px 0}ol.pl li.done{opacity
 @keyframes up{from{transform:translateY(40vw);opacity:0}to{transform:none;opacity:1}}
 .rules{font-size:1.08rem;line-height:1.55}.rules h3{font-size:1.25rem}.rules ol{padding-left:22px}.rules li{margin:10px 0}.rules .pts{width:100%;border-collapse:collapse;margin:8px 0}.rules .pts td{padding:6px 8px;border-bottom:1px solid var(--line)}.rules .pts td.n{text-align:right;font-weight:800;color:var(--pri2);white-space:nowrap}
 .scr .rules{font-size:min(1.6vw,2.6vh);line-height:1.4;text-align:left;max-width:90vw;margin:0 auto}.scr .rules h3{font-size:min(2.6vw,4.2vh);margin:0 0 .4em}.scr .rules li{margin:.35em 0}.scr .rules .pts{width:60%}.scr .rules .pts td{padding:.15em .5em}.scr .rules p{margin:.4em 0}.scr .rules .say{display:none}
+#view.wide{max-width:1500px}
+.jeu2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:14px;align-items:start}.jeu2 .jr{position:sticky;top:110px;max-height:calc(100vh - 120px);overflow:auto}
+.livec summary{cursor:pointer}.lvh{font-size:1.05rem;margin-bottom:6px}.lvk{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.lvk button{min-width:38px;padding:7px 9px;border-radius:9px;border:1px solid var(--line);background:var(--bg2);color:var(--tx);font-weight:700}
+.lvk button.on{background:var(--pri);border-color:var(--pri)}.lvk button.cur{box-shadow:0 0 0 2px var(--ok)}.lvk button.fut{opacity:.4}.lvk button.fol{background:var(--alt)}
+.lvs{font-size:1.1rem;margin:6px 0}.lvc{color:var(--mu);font-size:.88rem;margin-bottom:6px}
+.lvt{width:100%;border-collapse:collapse;font-size:.95rem}.lvt th{text-align:left;color:var(--mu);font-size:.8rem;padding:4px 6px;border-bottom:1px solid var(--line)}
+.lvt td{padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top;word-break:break-word}.lvt td.lvn{font-weight:700;width:30%}
+.lvt td.lv{border-left:4px solid transparent}.lvt td.ok{border-left-color:var(--ok);background:rgba(46,204,143,.12)}.lvt td.doubt{border-left-color:var(--warn);background:rgba(255,178,56,.14)}.lvt td.ko{border-left-color:var(--ko);background:rgba(255,90,90,.12)}
+.lvt td[data-lv]{cursor:pointer}
 #printRoot{display:none}
 #verBar{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:98;background:var(--ok);color:#06281c;font-weight:800;text-align:center;padding:14px;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.5);cursor:pointer}
 body.printing #verBar{display:none}
@@ -521,7 +531,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-11-29-11h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
+const APP_V = "2026-11-29-12h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
 function appVersionCheck(p) {
   if (!p || !p.app || p.app === APP_V || S.appWarned) return;
   const r = S.sess && S.sess.role;
@@ -2015,6 +2025,46 @@ function defaultManches() {
     songs: th.songs.slice(0, 5).map((s) => clone(s)),
   }));
 }
+const isWide = () => window.innerWidth >= 900;
+window.addEventListener("resize", () => { const w = isWide(); if (w === S.wasWide) return; S.wasWide = w; if (S.sess && S.sess.role === "anim" && S.tab === "jeu") { S.lastSig = ""; renderTab(); } });
+function livePanel() {
+  const el = $("#livePanel"); if (!el || !S.data || !S.data.setup) return;
+  const d = S.data, g = d.game, st = d.setup, man = st.manches[g.m];
+  if (g.status !== "running" || !man) { el.innerHTML = '<p class="muted small">Les réponses apparaîtront ici pendant la partie.</p>'; return; }
+  const state = g.states[g.m], closed = state !== "open";
+  const src = closed ? (d.results[g.m] || {}) : (d.live || {}), ans = (d.answers || {})[g.m] || {};
+  const one = (man.label2 || "Artiste") !== "Artiste", n = man.songs.length;
+  if (S.liveM !== g.m) { S.liveM = g.m; S.liveF = true; }
+  if (S.liveF !== false) S.liveK = closed ? (S.liveK != null && S.liveK < n ? S.liveK : g.k) : g.k;
+  const k = Math.min(S.liveK || 0, n - 1), sg = man.songs[k];
+  const T = st.teams;
+  const cell = (tid, f, typed) => {
+    const r = (src[tid] || [])[k], stt = r ? r[f] : null;
+    const cls = !String(typed || "").trim() ? "none" : stt || "none";
+    return '<td class="lv ' + cls + '"' + (closed && r ? ' data-lv="' + tid + '" data-f="' + f + '" data-st="' + stt + '"' : "") + ">" + (String(typed || "").trim() ? esc(typed) : '<span class="muted">—</span>') + "</td>";
+  };
+  let okT = 0, okA = 0, none = 0;
+  T.forEach((t) => { const r = (src[t.id] || [])[k], x = (ans[t.id] || [])[k] || {}; if (!(x.t || x.a)) none++; if (r && r.t === "ok") okT++; if (r && r.a === "ok") okA++; });
+  el.innerHTML = '<div class="lvh"><b>📝 Réponses ' + (closed ? "corrigées" : "en direct") + "</b> · Manche " + (g.m + 1) + '</div><div class="lvk">' +
+    man.songs.map((_, i) => '<button data-lk="' + i + '" class="' + (i === k ? "on" : "") + (i === g.k && !closed ? " cur" : "") + (i > g.k && !closed ? " fut" : "") + '">' + (i + 1) + "</button>").join("") +
+    (S.liveF === false && !closed ? '<button data-lk="f" class="fol">▶ suivre</button>' : "") + "</div>" +
+    '<div class="lvs"><b>' + esc(sg.t) + "</b> – " + esc(sg.a) + "</div>" +
+    '<div class="lvc">' + (one ? "✓ " + okT + "/" + T.length : "Titre ✓ " + okT + "/" + T.length + " · " + esc(man.label2 === "Artiste" ? "Artiste" : man.label2) + " ✓ " + okA + "/" + T.length) + " · rien écrit : " + none + (closed ? " · touchez une réponse pour corriger" : "") + "</div>" +
+    '<table class="lvt"><tr><th>Équipe</th>' + (one ? "<th>Réponse</th>" : "<th>Titre</th><th>Artiste</th>") + "</tr>" +
+    T.map((t) => { const x = (ans[t.id] || [])[k] || {}; return "<tr><td class=\"lvn\">" + t.id + ". " + esc(t.name) + "</td>" + (one ? cell(t.id, "t", x.a || x.t) : cell(t.id, "t", x.t) + cell(t.id, "a", x.a)) + "</tr>"; }).join("") + "</table>";
+  $$("[data-lk]", el).forEach((b) => (b.onclick = () => { if (b.dataset.lk === "f") { S.liveF = true; } else { S.liveK = Number(b.dataset.lk); S.liveF = closed ? null : false; } livePanel(); }));
+  $$("[data-lv]", el).forEach((c) => (c.onclick = () => { const f = c.dataset.f, nv = c.dataset.st === "ok" ? "ko" : "ok"; review(g.m, Number(c.dataset.lv), k, f, nv); if (one) review(g.m, Number(c.dataset.lv), k, f === "t" ? "a" : "t", nv); }));
+}
+// 🧒 Pack enfants 10-16 ans : Disney, tubes ados, dessins animés / séries, finale ×2
+function kidsManches() {
+  const ex = new Set(), th = (id) => LIB.themes.find((t) => t.id === id);
+  const take = (pool, n) => { const got = pickFrom(pool, n, ex); got.forEach((x) => ex.add(sKey(x))); return got; };
+  const mk = (id, title, mult, pool) => ({ title, mult, label2: th(id).label2, theme: id, songs: take(pool || th(id).songs, 5) });
+  return [
+    mk("kdisney", "Disney & Pixar", 1), mk("kados", "Tubes ados", 1), mk("kanime", "Dessins animés & séries", 1),
+    mk("kados", "Tubes ados (2)", 1), mk("kdisney", "Disney & Pixar (2)", 1), mk("kados", "Finale – Tubes ados", 2),
+  ];
+}
 const isLocked = () => !!(S.data && S.data.game && S.data.game.status === "running");
 
 function renderAnim(app) {
@@ -2045,6 +2095,7 @@ function updAnim() {
     if (ch && S.tab === "equipes") { const ae = document.activeElement; if (!(ae && ae.classList.contains("tn"))) renderTab(); }
     if (ch && S.tab === "distrib") renderTab();
   }
+  if (S.tab === "jeu") livePanel();
   if (S.tab === "jeu" || S.tab === "scores") {
     const ae = document.activeElement;
     if (ae && $("#view").contains(ae) && ae.matches("input,textarea,select")) return;
@@ -2212,7 +2263,12 @@ function tabJeu(v) {
   }
   h += "</div>" + '<div class="card"><h3>🤫 Classement (visible uniquement ici)</h3>' + miniRank(d.ranking) + "</div>" +
     '<div class="card"><div class="row" style="margin:0"><button class="btn ghost" id="gRules2">📜 Revoir les règles</button><button class="btn ghost" id="gLive">👥 Ajouter / retirer une équipe</button><button class="btn ghost" id="gAll">📋 Toutes les réponses</button></div></div>';
+  // 📝 Réponses en direct : à droite sur tablette (iPad), repliables sur téléphone
+  if (isWide()) { h = '<div class="jeu2"><div class="jl">' + h + '</div><div class="jr"><div class="card livec" id="livePanel"></div></div></div>'; v.classList.add("wide"); }
+  else { v.classList.remove("wide"); h = '<details class="card livec" id="liveDet"' + (S.liveOpen ? " open" : "") + '><summary><b>📝 Réponses en direct</b></summary><div id="livePanel"></div></details>' + h; }
   v.innerHTML = h;
+  livePanel();
+  if ($("#liveDet")) $("#liveDet").ontoggle = (e) => { S.liveOpen = e.target.open; };
   const on = (id, fn) => { const e = $("#" + id); if (e) e.onclick = fn; };
   const combo = LS.get("bt_combo", false);
   on("gPlay", async () => { if (d.pub.started && phase().ph !== "done" && !(await confirmBox("Le chrono tourne déjà. Le relancer ?", "Relancer"))) return; if (combo && !scrOn()) { sonoLocal(); pvGo(song, p.extractSec); } gameAct("play"); });
@@ -3318,7 +3374,7 @@ function tabManches(v) {
   const thOpts = (m) => '<option value="">Libre (je tape mes morceaux)</option>' + LIB.themes.map((t) => '<option value="' + t.id + '"' + (t.id === m.theme ? " selected" : "") + ">" + esc(t.title) + " (" + t.songs.length + ")</option>").join("") +
     (isDz(m.theme) ? '<option value="' + esc(m.theme) + '" selected>🌐 Deezer : ' + esc(m.dz || "playlist") + "</option>" : "") + '<option value="__dz">🌐 Playlist Deezer (des milliers de morceaux)…</option>';
   let h = lockBanner() + '<div class="card"><b>' + plural(M.length, "manche") + " · " + plural(nS, "morceau", "morceaux") + "</b> · durée estimée ≈ " + dur + " min" +
-    durHtml(st) + '<div class="row"><button class="btn alt sm" id="mAdd">+ Ajouter une manche</button><button class="btn sm" id="mPack">🎲 Créer un pack au hasard</button><button class="btn ghost sm" id="mDef">↺ Pack par défaut (8 manches)</button><button class="btn ghost sm keep" id="mCopy">📋 Copier la playlist</button><button class="btn ghost sm keep" id="mChk">🔊 Vérifier les extraits</button></div>' +
+    durHtml(st) + '<div class="row"><button class="btn alt sm" id="mAdd">+ Ajouter une manche</button><button class="btn sm" id="mPack">🎲 Créer un pack au hasard</button><button class="btn ghost sm" id="mDef">↺ Pack par défaut (8 manches)</button><button class="btn ghost sm" id="mKids">🧒 Pack enfants 10-16 ans</button><button class="btn ghost sm keep" id="mCopy">📋 Copier la playlist</button><button class="btn ghost sm keep" id="mChk">🔊 Vérifier les extraits</button></div>' +
     '<p class="muted small">Pour chaque manche : choisissez un style puis « 🎲 Tirer au sort », ou ajoutez vos morceaux. ▶ pour écouter, ✏️ (ou touchez le titre) pour modifier.</p></div>';
   M.forEach((m, i) => {
     h += '<div class="mcard" data-m="' + i + '"><div class="mh"><b>Manche ' + (i + 1) + '</b><div class="row" style="margin:0"><button class="btn ghost sm" data-a="up"' + (i === 0 ? " disabled" : "") + '>↑</button><button class="btn ghost sm" data-a="down"' + (i === M.length - 1 ? " disabled" : "") + '>↓</button><button class="btn ghost sm" data-a="delm">🗑</button></div></div>' +
@@ -3345,6 +3401,13 @@ function tabManches(v) {
     const watch = setInterval(() => { if (!$("#caL")) { clearInterval(watch); if (dirty) tabManches(v); } }, 500);
   };
   $("#mPack").onclick = () => packMaker(v);
+  $("#mKids").onclick = async () => {
+    if (!(await confirmBox("Remplacer toutes les manches par le <b>pack enfants 10-16 ans</b> ?<br>6 manches de 5 morceaux : Disney & Pixar, tubes ados, dessins animés & séries, finale ×2.<br><br>Astuce : enregistrez ensuite la partie (Réglages → Mes parties) sous le nom « Session enfants ».", "Remplacer", true))) return;
+    S.draft.manches = kidsManches();
+    const slow = await confirmBox("Adapter aussi le chrono pour les enfants ?<br>Extrait de 15 s et 20 s pour écrire (au lieu de " + S.draft.extractSec + " s et " + S.draft.answerSec + " s).", "Oui, adapter");
+    if (slow) { S.draft.extractSec = 15; S.draft.answerSec = 20; }
+    saveDraft(true); tabManches(v); toast("🧒 Pack enfants prêt");
+  };
   $("#mDef").onclick = async () => { if (await confirmBox("Remplacer toutes les manches par le pack par défaut (8 manches de 5 morceaux) ?", "Remplacer", true)) { S.draft.manches = defaultManches(); saveDraft(true); tabManches(v); } };
   $("#mAdd").onclick = () => openModal("<h3>Nouvelle manche</h3><label class=\"f\">Style</label><select id=\"nSty\">" + LIB.themes.map((t) => '<option value="' + t.id + '">' + esc(t.title) + "</option>").join("") + '<option value="">Libre (je tape mes morceaux)</option></select><label class="f">Nombre de morceaux</label><input type="number" id="nNb" value="5" min="1" max="20"><div class="row end"><button class="btn ghost" id="nNo">Annuler</button><button class="btn" id="nOk">Ajouter</button></div>', (b) => {
     $("#nNo", b).onclick = closeModal;
