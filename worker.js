@@ -18,7 +18,8 @@ const defaultSetup = () => ({
   scoring: { title: 1, artist: 2 },
   extractSec: 10,
   defs2: true,
-  answerSec: 10,
+  answerSec: 15,
+  defs3: true,
   teamNames: true,
   teams: [],
   manches: [],
@@ -194,6 +195,11 @@ export class Soiree extends DurableObject {
         if (Number(this.setup.extractSec) === 15) this.setup.extractSec = 10;
         if (this.setup.scoring && this.setup.scoring.title === 1 && this.setup.scoring.artist === 1) this.setup.scoring = { title: 1, artist: 2 };
         this.setup.defs2 = true;
+      }
+      // 29/11/2026 : 15 s pour écrire (10 s, c'était trop court) – une seule fois, si le réglage était encore à 10
+      if (!this.setup.defs3) {
+        if (Number(this.setup.answerSec) === 10) this.setup.answerSec = 15;
+        this.setup.defs3 = true;
       }
       this.game = d.get("game") || defaultGame();
       this.answers = d.get("answers") || {};
@@ -555,7 +561,7 @@ export class Soiree extends DurableObject {
       }
       if (typeof s.service === "string" && ["", "am", "sp", "dz", "yt"].includes(s.service)) this.setup.service = s.service;
       if (s.extractSec) this.setup.extractSec = Math.max(5, Math.min(90, Number(s.extractSec) || 15));
-      if (s.answerSec) this.setup.answerSec = Math.max(3, Math.min(90, Number(s.answerSec) || 10));
+      if (s.answerSec) this.setup.answerSec = Math.max(3, Math.min(90, Number(s.answerSec) || 15));
       if (!partial || this.game.status !== "running") {
         if (typeof s.teamsLocked === "boolean") this.setup.teamsLocked = s.teamsLocked;
         // équipes verrouillées : on refuse tout changement de numéros / codes (QR codes déjà imprimés)
@@ -838,6 +844,8 @@ export class Soiree extends DurableObject {
         if (Number(this.setup.extractSec) === 15) this.setup.extractSec = 10;
         if (this.setup.scoring && this.setup.scoring.title === 1 && this.setup.scoring.artist === 1) this.setup.scoring = { title: 1, artist: 2 };
       }
+      if (!snap.defs3 && Number(this.setup.answerSec) === 10) this.setup.answerSec = 15;
+      this.setup.defs3 = true;
       this.game = defaultGame();
       this.answers = {}; this.results = {}; this.adjust = {};
       await this.save("setup", "game", "answers", "results", "adjust");

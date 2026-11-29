@@ -2221,10 +2221,15 @@ function rulesHtml(p, screen) {
   h += "<li><b>Les équipes</b> : vous êtes " + plural(p.teams.length, "équipe") + ". Le chef d'équipe scanne le QR code de sa feuille : c'est lui qui tape les réponses sur son téléphone, toute l'équipe l'aide.</li>";
   h += "<li><b>Le déroulé</b> : " + plural(M.length, "manche") + (sameN ? " de " + plural(M[0].n, "morceau", "morceaux") : "") + ", soit " + plural(nS, "morceau", "morceaux") + ". Pour chaque morceau : <b>" + (p.extractBase || p.extractSec) + " secondes de musique</b>, puis <b>" + p.answerSec + " secondes de silence</b> pour écrire. ⏱ <b>Quand la musique est passée, c'est passé</b> : dès que le morceau suivant commence, la réponse précédente est verrouillée.</li>";
   h += '<li><b>Les points</b>, pour chaque morceau :<table class="pts"><tr><td>Le bon titre</td><td class="n">' + pts(sc.title) + '</td></tr><tr><td>Le bon artiste</td><td class="n">' + pts(sc.artist) + '</td></tr><tr><td><b>Les deux</b></td><td class="n">' + pts(both) + '</td></tr></table>';
-  if (film.length) h += "🎬 Manche" + (film.length > 1 ? "s " : " ") + film.map((x) => (x.i + 1) + " (" + esc(x.m.title) + ")").join(", ") + " : <b>une seule réponse, le nom du " + esc(film[0].m.label2.toLowerCase()) + "</b> (pas le titre de la chanson), qui rapporte " + pts(both) + ". La saga compte : « Rocky » ou « Rocky 4 », c'est bon.<br>";
   bonus.forEach((x) => { h += "⭐ <b>Manche " + (x.i + 1) + " – " + esc(x.m.title) + " : points ×" + x.m.mult + "</b>, soit jusqu'à " + pts(both * x.m.mult) + " par morceau !<br>"; });
   h += "Score maximum possible : <b>" + pts(max) + "</b>.</li>";
-  h += "<li><b>Orthographe</b> : les fautes de frappe sont tolérées. En cas de doute, c'est l'animateur qui tranche.</li>";
+  if (film.length) {
+    const what = film.every((x) => /film/i.test(x.m.label2)) ? "film ou dessin animé" : film.every((x) => /s[ée]rie/i.test(x.m.label2)) ? "série ou émission" : "film, dessin animé, série ou émission";
+    h += "<li><b>🎬 Manche" + (film.length > 1 ? "s " : " ") + film.map((x) => (x.i + 1) + " – " + esc(x.m.title)).join(", ") + "</b> : on ne demande <b>qu'une seule chose, le nom du " + what + "</b> d'où vient la musique. Pas le titre de la chanson, pas le chanteur. Une bonne réponse rapporte " + pts(both) + "." +
+      "<br>👉 <b>La saga compte</b> : pour la musique de Rocky, « Rocky », « Rocky 4 » ou « Rocky Balboa » sont tous bons. Pareil pour « Star Wars » ou « La Guerre des étoiles », « Shrek 2 » pour Shrek…" +
+      "<br>👉 Une réponse trop vague (« Le Roi » pour « Le Roi Lion ») : c'est l'animateur qui tranche.</li>";
+  }
+  h += "<li><b>Orthographe</b> : les fautes de frappe sont tolérées (« Aladin » pour « Aladdin », c'est bon). En cas de doute, c'est l'animateur qui tranche.</li>";
   h += "<li><b>Fair-play</b> : pas de Shazam ni de recherche internet, le téléphone sert uniquement à répondre.</li>";
   h += "<li><b>Suspense</b> : le classement reste secret jusqu'au podium final ! En cas d'égalité, un morceau de départage désignera les gagnants.</li>";
   h += "</ol>" + (M.length ? '<p style="font-size:1.15em"><b>Prêts ? On commence par la manche 1 : ' + esc(M[0].title) + " ! 🎶</b></p>" : "") + "</div>";
@@ -3464,7 +3469,7 @@ function tabReglages(v) {
   num("rPT", (x) => (st.scoring.title = Math.max(0, Math.min(10, x || 0))));
   num("rPA", (x) => (st.scoring.artist = Math.max(0, Math.min(10, x || 0))));
   num("rEx", (x) => (st.extractSec = Math.max(5, Math.min(90, x || 10))));
-  num("rAn", (x) => (st.answerSec = Math.max(3, Math.min(90, x || 10))));
+  num("rAn", (x) => (st.answerSec = Math.max(3, Math.min(90, x || 15))));
   $("#rTN").onchange = (e) => { st.teamNames = e.target.checked; partialSave({ teamNames: st.teamNames }); };
   const setCode = async (kind) => {
     const c = await ask(kind === "anim" ? "Nouveau code animateur" : "Code du DJ", { numeric: true, type: "tel", help: "3 à 12 caractères (4 chiffres conseillés). Notez-le bien !" });
