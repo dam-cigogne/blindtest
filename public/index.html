@@ -194,6 +194,8 @@ ol.pl{padding-left:22px;margin:6px 0}ol.pl li{margin:5px 0}ol.pl li.done{opacity
 .mbox .list{display:grid;gap:6px;margin:10px 0}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(120px);background:#000;color:#fff;padding:12px 18px;border-radius:12px;z-index:60;transition:transform .25s;max-width:90vw;text-align:center}
 #toast.show{transform:translateX(-50%) translateY(0)}
+#undoBar{position:fixed;left:50%;bottom:84px;transform:translateX(-50%) translateY(200px);background:#1d2540;border:2px solid var(--alt);color:#fff;padding:8px 10px 8px 14px;border-radius:14px;z-index:61;transition:transform .25s;display:flex;align-items:center;justify-content:space-between;gap:10px;width:min(94vw,440px);box-sizing:border-box;box-shadow:0 6px 24px rgba(0,0,0,.5)}
+#undoBar.show{transform:translateX(-50%) translateY(0)}#undoBar span{font-size:1rem;font-weight:700}#undoBar .btn{white-space:nowrap}
 #net{position:fixed;top:6px;right:6px;z-index:70;width:12px;height:12px;border-radius:50%;background:var(--ko);display:none}
 #net.off{display:block}
 .scr{min-height:100vh;display:flex;flex-direction:column;padding:2vw 3.5vw;gap:2vw;text-align:center}
@@ -446,7 +448,7 @@ const S = {
   let s = null;
   if (q.get("t") && q.get("c")) s = { role: "team", teamId: Number(q.get("t")), code: q.get("c") };
   else if (q.get("r") === "screen") s = { role: "screen" };
-  else if ((q.get("r") === "dj" || q.get("r") === "anim") && q.get("c")) s = { role: q.get("r"), code: q.get("c") };
+  else if ((q.get("r") === "dj" || q.get("r") === "anim" || q.get("r") === "aide") && q.get("c")) s = { role: q.get("r"), code: q.get("c") };
   if (q.has("reset")) { ["bt_sess", "bt_combo", "bt_tab"].forEach(LS.del); S.sess = null; S.tab = "jeu"; }
   else if (s) { S.sess = s; LS.set("bt_sess", s); }
   if (q.toString()) history.replaceState(null, "", location.pathname);
@@ -524,7 +526,7 @@ async function poll() {
   if (polling) { again = true; return; }
   polling = true;
   const r = S.sess && S.sess.role;
-  const ep = r === "anim" ? "/anim" : r === "dj" ? "/dj" : r === "team" ? "/team" : "/public";
+  const ep = r === "anim" ? "/anim" : r === "dj" ? "/dj" : r === "aide" ? "/aide" : r === "team" ? "/team" : "/public";
   try {
     const d = await api(ep);
     S.fails = 0; S.data = d; S.pub = d.pub; S.offset = d.pub.now - Date.now();
@@ -548,7 +550,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-11-30-04h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
+const APP_V = "2026-11-30-05h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
 function appVersionCheck(p) {
   if (!p || !p.app || p.app === APP_V || S.appWarned) return;
   const r = S.sess && S.sess.role;
@@ -585,6 +587,75 @@ async function login(role, code, teamId) {
 function logout() {
   S.sess = null; LS.del("bt_sess"); LS.del("bt_combo"); LS.del("bt_tab"); S.tab = "jeu"; S.data = null; S.draft = null; S.lastSig = ""; S.fails = 0;
   render(); pollNow();
+}
+
+/* ↩ Barre « Annuler » après un morceau suivant (doigt qui glisse, appui trop rapide…) */
+function undoBar(txt, btn, fn, ms) {
+  let b = $("#undoBar");
+  if (!b) { b = document.createElement("div"); b.id = "undoBar"; document.body.appendChild(b); }
+  b.innerHTML = "<span>" + txt + '</span><button class="btn sm">' + btn + "</button>";
+  b.classList.add("show");
+  clearTimeout(undoBar._t); undoBar._t = setTimeout(() => b.classList.remove("show"), ms || 10000);
+  $("button", b).onclick = () => { clearTimeout(undoBar._t); b.classList.remove("show"); fn(); };
+}
+function nextWithUndo(doAct) {
+  const p = S.pub; if (!p) return;
+  const k = p.k; pvStop();
+  Promise.resolve(doAct("next")).then(() => undoBar("⏭ Morceau " + (k + 2) + " affiché", "↩ Revenir au " + (k + 1), () => { pvStop(); doAct("prev"); toast("↩ Retour au morceau " + (k + 1)); }));
+}
+
+/* ================= Assistant (corrections + photos) ================= */
+function renderAide(app) {
+  const d = S.data;
+  if (!d || !d.setup || !d.game) { if (S.built !== "aide") { app.innerHTML = '<div class="pad center muted">Connexion…</div>'; S.built = "aide"; S.lastSig = ""; } return; }
+  const p = d.pub, g = d.game, st = d.setup;
+  if (!S.aTab) S.aTab = p.status === "setup" ? "ph" : "co";
+  const sig = JSON.stringify([S.aTab, p.name, p.status, g.m, g.k, g.states, d.results, d.answers, d.live, p.teams.map((t) => [t.id, t.name, t.ph]), S.liveK, S.liveF]);
+  if (S.built === "aide" && S.lastSig === sig && $("#aiv")) return;
+  const y = window.scrollY;
+  S.built = "aide"; S.lastSig = sig;
+  let h = '<div class="top"><div class="tt"><b>🤝 Assistant</b><small>' + esc(p.name) + '</small></div><div class="row" style="margin:0;flex-wrap:nowrap"><button class="btn ghost sm upd" title="Mettre à jour l\'appli">🔄</button><button class="btn ghost sm" id="aiOut">🚪 Quitter</button></div></div>' +
+    '<nav class="tabs"><button data-at="co" class="' + (S.aTab === "co" ? "on" : "") + '">✅ Corrections</button><button data-at="ph" class="' + (S.aTab === "ph" ? "on" : "") + '">📸 Photos des équipes</button></nav><div class="wrap" id="aiv">';
+  if (S.aTab === "ph") {
+    const n = p.teams.filter((t) => t.ph).length;
+    h += '<div class="card"><h3>📸 Photos des équipes</h3><p class="small muted">Touchez une équipe pour la prendre en photo (tout le groupe, bien serré 😉). La photo apparaît sur l\'écran géant, dans le classement et sur le podium.</p><p class="small"><b>' + n + " / " + p.teams.length + "</b> équipes ont leur photo.</p>" +
+      (p.teams.length ? '<div class="phs">' + p.teams.map((t) => '<button data-ph="' + t.id + '">' + avHtml(p, t.id) + "<span>" + t.id + ". " + esc(t.name) + "</span>" + (t.ph ? "✅" : "📷") + "</button>").join("") + "</div>" : '<p class="muted">Les équipes ne sont pas encore tirées au sort.</p>') + "</div>";
+  } else if (g.status !== "running") {
+    h += '<div class="card center"><h3>✅ Corrections</h3><p class="muted">' + (g.status === "finished" ? "🏁 La partie est terminée. Merci pour le coup de main !" : "La partie n\'a pas encore commencé. Dès la première manche, les réponses des équipes s\'afficheront ici.<br><br>En attendant, vous pouvez prendre les photos des équipes (onglet 📸).") + "</p></div>";
+  } else {
+    const man = st.manches[g.m], state = g.states[g.m];
+    const lab = { open: '<span class="chip ok">En cours</span>', closed: '<span class="chip warn">À corriger</span>', published: '<span class="chip">Publiée</span>' }[state] || "";
+    h += '<div class="card"><div class="row" style="justify-content:space-between;margin:0"><b>Manche ' + (g.m + 1) + "/" + st.manches.length + " – " + esc(man.title) + "</b>" + lab + "</div>";
+    if (state === "open") h += '<p class="small muted">Les réponses arrivent en direct (morceau ' + (g.k + 1) + " / " + man.songs.length + "). Dès que l\'animateur clôt la manche, vous pourrez corriger ici.</p>";
+    else {
+      const res = d.results[g.m] || {}, doubts = [];
+      st.teams.forEach((t) => (res[t.id] || []).forEach((it, i) => { (oneM(man) ? ["a"] : ["t", "a"]).forEach((f) => { if (it[f] === "doubt") doubts.push({ t, i, f }); }); }));
+      h += doubts.length
+        ? '<h3 style="margin-top:12px">⚠️ ' + plural(doubts.length, "réponse douteuse", "réponses douteuses") + " à vérifier</h3>" +
+          doubts.map((x) => { const a = (((d.answers || {})[g.m] || {})[x.t.id] || [])[x.i] || {}, s = man.songs[x.i];
+            return '<div class="rev"><div class="small muted">Équipe ' + x.t.id + " – " + esc(x.t.name) + " · morceau " + (x.i + 1) + " · " + (x.f === "t" ? "titre" : esc(man.label2 || "artiste").toLowerCase()) + '</div><div class="ty">« ' + esc(a[x.f] || (oneM(man) ? a.t : "")) + ' »</div><div class="muted small">Attendu : ' + esc(x.f === "t" ? s.t : s.a) + '</div><div class="row"><button class="btn ok sm" data-rv="ok" data-tid="' + x.t.id + '" data-i="' + x.i + '" data-f="' + x.f + '">✓ Accepter</button><button class="btn ko sm" data-rv="ko" data-tid="' + x.t.id + '" data-i="' + x.i + '" data-f="' + x.f + '">✗ Refuser</button></div></div>'; }).join("")
+        : '<p style="margin-top:12px">✓ Aucune réponse douteuse.</p>';
+      h += '<p class="small muted">Vos corrections arrivent tout de suite chez l\'animateur' + (state === "closed" ? ", qui publie ensuite la manche." : ".") + "</p>";
+    }
+    h += '</div><div class="card livec" id="livePanel"></div>';
+  }
+  h += "</div>";
+  app.innerHTML = h;
+  window.scrollTo(0, y);
+  if ($("#livePanel")) livePanel();
+  $$("[data-at]", app).forEach((b) => (b.onclick = () => { S.aTab = b.dataset.at; S.lastSig = ""; renderAide(app); window.scrollTo(0, 0); }));
+  $$("[data-rv]", app).forEach((b) => (b.onclick = () => review(g.m, Number(b.dataset.tid), Number(b.dataset.i), b.dataset.f, b.dataset.rv)));
+  $$("[data-ph]", app).forEach((b) => (b.onclick = () => aidePhoto(Number(b.dataset.ph))));
+  $("#aiOut").onclick = async () => { if (await confirmBox("Se déconnecter et revenir à l'accueil ?", "Se déconnecter")) logout(); };
+}
+function aidePhoto(id) {
+  const t = phTeam(S.pub, id); if (!t) return;
+  openModal("<h3>📸 Équipe " + t.id + "</h3><p class=\"small\"><b>" + esc(t.name) + "</b>" + (t.members && t.members.length ? '<br><span class="muted">' + t.members.map(esc).join(", ") + "</span>" : "") + '</p><div class="center" style="margin:10px 0">' + (t.ph ? '<img src="' + phUrl(t) + '" style="width:220px;height:220px;border-radius:50%;object-fit:cover">' : '<p class="muted small">Pas encore de photo.</p>') +
+    '</div><div class="row end"><button class="btn ghost" id="phX">Fermer</button>' + (t.ph ? '<button class="btn ko" id="phDel">🗑 Supprimer</button>' : "") + '<button class="btn" id="phTake">📸 ' + (t.ph ? "Reprendre" : "Prendre la photo") + "</button></div>", (box) => {
+    $("#phX", box).onclick = closeModal;
+    if ($("#phDel", box)) $("#phDel", box).onclick = async () => { if (await confirmBox("Supprimer la photo de l'équipe " + t.id + " ?", "Supprimer", true)) { if (await photoSend(null, id)) closeModal(); } };
+    $("#phTake", box).onclick = async () => { const dt = await photoPick(); if (dt && (await photoSend(dt, id))) closeModal(); };
+  });
 }
 
 /* ================= Temps / phases ================= */
@@ -652,6 +723,7 @@ function render() {
   if (!r) return renderHome(app);
   if (r === "team") return buildTeam(app);
   if (r === "dj") return renderDJ(app);
+  if (r === "aide") return renderAide(app);
   if (r === "screen") return renderScreen(app);
   if (r === "anim") return renderAnim(app);
 }
@@ -661,6 +733,7 @@ function onData() {
   if (r === "home") renderHome($("#app"));
   else if (r === "team") updTeam();
   else if (r === "dj") renderDJ($("#app"));
+  else if (r === "aide") renderAide($("#app"));
   else if (r === "screen") renderScreen($("#app"));
   else if (r === "anim") updAnim();
   sonoSync();
@@ -679,6 +752,7 @@ function renderHome(app) {
     '<div class="roles"><button class="btn big" data-r="anim">🎤 Je suis l\'animateur</button>' +
     '<button class="btn big alt" data-r="dj">🎧 Je suis le DJ</button>' +
     '<button class="btn big" style="background:linear-gradient(90deg,var(--pri),var(--alt))" data-r="combo">🎤🎧 Je suis l\'animateur et le DJ</button>' +
+    '<button class="btn big ghost" data-r="aide">🤝 J\'aide l\'animateur (corrections, photos)</button>' +
     '<button class="btn big ghost" data-r="screen">📺 Écran géant</button></div>' +
     "<h2>Je suis une équipe</h2>" +
     (p && p.teams.length
@@ -711,7 +785,8 @@ async function pickRole(r) {
     return login("anim", c);
   }
   if (r === "dj" && !p.djReady) return toast("L'animateur n'a pas encore défini le code DJ", 3500);
-  const c = await ask(r === "anim" ? "Code animateur" : "Code DJ", { numeric: true, type: "tel" });
+  if (r === "aide" && !p.aideReady) return toast("L'animateur n'a pas encore défini le code assistant (Réglages → Codes d'accès)", 4000);
+  const c = await ask(r === "anim" ? "Code animateur" : r === "aide" ? "Code assistant" : "Code DJ", { numeric: true, type: "tel" });
   if (c) login(r, c);
 }
 
@@ -926,7 +1001,7 @@ function renderDJ(app) {
       if (!scrOn()) { sonoLocal(); pvGo(s, p.extractSec, false, curFx()); }
       act("play")();
     };
-    $("#djNext").onclick = () => { pvStop(); act("next")(); }; $("#djPrev").onclick = () => { pvStop(); act("prev")(); };
+    $("#djNext").onclick = () => nextWithUndo((a) => act(a)()); $("#djPrev").onclick = () => { pvStop(); act("prev")(); };
     $("#djStop").onclick = () => { pvStop(); if (scrOn()) act("cut")(); };
     if ($("#djSono")) $("#djSono").onchange = (e) => { LS.set("bt_sono", e.target.checked); S.lastSig = ""; renderDJ(app); };
     $("#djAud").onchange = (e) => { LS.set("bt_audio", e.target.checked); if (!e.target.checked) pvStop(); S.lastSig = ""; renderDJ(app); };
@@ -2334,7 +2409,7 @@ function tabJeu(v) {
     h += '<div style="margin-top:10px" class="muted">Morceau ' + (g.k + 1) + " / " + man.songs.length + '</div><div class="song"><div class="st">' + esc(song.t) + '</div><div class="sa">' + esc(song.a) + '</div><div class="sh">▶ Passage : ' + esc(song.h || "Refrain") + '</div></div>' +
       (LS.get("bt_combo", false) ? (audioOn() ? pvBox(song, "aPv") : "") + audioToggle("aAud") + (audioOn() ? sonoToggle("aSono") : "") + (audioOn() ? '<details><summary class="muted small">Autres sources (secours)</summary>' + musicLinks(song) + "</details>" : musicLinks(song)) : musicLinks(song)) +
       '<div id="aTimer" class="timer"></div>' +
-      '<div class="row"><button class="btn ghost" id="gPrev"' + (g.k === 0 ? " disabled" : "") + '>◀</button><button class="btn ok grow" id="gPlay">▶ ' + (LS.get("bt_combo", false) ? "Je lance l\'extrait" : "Lancer l\'extrait (sono du DJ)") + '</button><button class="btn alt" id="gNext"' + (g.k >= man.songs.length - 1 ? " disabled" : "") + ">▶▶</button></div>" +
+      '<div class="row"><button class="btn ghost" id="gPrev" title="Revenir au morceau précédent"' + (g.k === 0 ? " disabled" : "") + '>◀ Retour</button><button class="btn ok grow" id="gPlay">▶ ' + (LS.get("bt_combo", false) ? "Je lance l\'extrait" : "Lancer l\'extrait (sono du DJ)") + '</button><button class="btn alt" id="gNext"' + (g.k >= man.songs.length - 1 ? " disabled" : "") + ">▶▶</button></div>" +
       '<button class="btn ko pvstop" id="aStop" style="display:none;width:100%">⏹ Couper la musique</button>' +
       (LS.get("bt_combo", false) ? "" : '<button class="btn ghost" id="aCut" style="width:100%;margin-top:6px">⏹ Couper la musique chez le DJ</button>') +
       (LS.get("bt_combo", false) && audioOn() ? '<p class="muted small">Appuyez sur le bouton vert : la musique et le chrono démarrent ensemble, la musique se coupe toute seule. ▶▶ = morceau suivant.</p>' : LS.get("bt_combo", false) ? '<p class="muted small">Lancez la musique au passage indiqué, puis appuyez sur le bouton vert : le chrono démarre chez tout le monde. ▶▶ = morceau suivant.</p>' : '<p class="muted small">Le DJ peut lancer l\'extrait, mais vous aussi : avec ▶, la musique part sur le téléphone du DJ branché à la sono (case 📻 cochée chez lui). ▶▶ = morceau suivant.</p>') +
@@ -2351,7 +2426,7 @@ function tabJeu(v) {
           return '<div class="rev"><div class="small muted">Équipe ' + x.t.id + " – " + esc(x.t.name) + " · morceau " + (x.i + 1) + " · " + (x.f === "t" ? "titre" : esc(man.label2 || "artiste").toLowerCase()) + '</div><div class="ty">« ' + esc(a[x.f] || (oneM(man) ? a.t : "")) + ' »</div><div class="muted small">Attendu : ' + esc(x.f === "t" ? s.t : s.a) + '</div><div class="row"><button class="btn ok sm" data-rv="ok" data-tid="' + x.t.id + '" data-i="' + x.i + '" data-f="' + x.f + '">✓ Accepter</button><button class="btn ko sm" data-rv="ko" data-tid="' + x.t.id + '" data-i="' + x.i + '" data-f="' + x.f + '">✗ Refuser</button></div></div>'; }).join("")
       : '<p style="margin-top:12px">✓ Aucune réponse douteuse.</p>';
     h += '<details style="margin:10px 0"><summary class="muted">Voir et corriger toutes les réponses (touchez une pastille pour changer)</summary>' + answersGrid(d, g.m) + "</details>";
-    if (state === "closed") h += '<button class="btn big" id="gPub">📣 Publier : afficher les bonnes réponses</button><p class="muted small">Les points ne sont jamais montrés aux équipes : seul votre téléphone voit le classement.' + (doubts.length ? " Une réponse douteuse non validée compte 0 point." : "") + "</p>";
+    if (state === "closed") h += '<button class="btn ghost" id="gReo" style="width:100%;margin:6px 0">↩ Oups, clôturée trop tôt : rouvrir la manche</button><button class="btn big" id="gPub">📣 Publier : afficher les bonnes réponses</button><p class="muted small">Les points ne sont jamais montrés aux équipes : seul votre téléphone voit le classement.' + (doubts.length ? " Une réponse douteuse non validée compte 0 point." : "") + "</p>";
     else h += g.m < st.manches.length - 1
       ? rkLandBtn(g, d) + '<button class="btn big rankbtn" id="gRank">' + (g.showRanking ? "🙈 Masquer le classement de l\'écran" : "🏆 Révéler le classement sur l\'écran géant") + "</button>" + (g.showRanking ? '<button class="btn ghost" id="gRank2" style="width:100%;margin-top:6px">🔁 Rejouer l\'animation</button>' : "") +
         '<button class="btn big alt" id="gNextM" style="margin-top:8px">Manche suivante ▶ (' + esc(st.manches[g.m + 1].title) + ")</button>"
@@ -2368,7 +2443,7 @@ function tabJeu(v) {
   const on = (id, fn) => { const e = $("#" + id); if (e) e.onclick = fn; };
   const combo = LS.get("bt_combo", false);
   on("gPlay", async () => { if (d.pub.started && phase().ph !== "done" && !(await confirmBox("Le chrono tourne déjà. Le relancer ?", "Relancer"))) return; if (combo && !scrOn()) { sonoLocal(); pvGo(song, p.extractSec); } gameAct("play"); });
-  on("gNext", () => { pvStop(); gameAct("next"); }); on("gPrev", () => { pvStop(); gameAct("prev"); });
+  on("gNext", () => nextWithUndo(gameAct)); on("gPrev", () => { pvStop(); gameAct("prev"); });
   on("aStop", pvStop);
   on("aCut", () => gameAct("cut").then(() => toast("⏹ Demande envoyée à la sono du DJ")));
   if ($("#aSono")) $("#aSono").onchange = (e) => { LS.set("bt_sono", e.target.checked); S.lastSig = ""; renderTab(); };
@@ -2385,6 +2460,7 @@ function tabJeu(v) {
     if (await confirmBox(msg, "Clore et corriger")) gameAct("close");
   });
   on("gPub", () => gameAct("publish"));
+  on("gReo", async () => { if (await confirmBox("Rouvrir la manche ?<br><br>Les équipes pourront de nouveau écrire leurs réponses. Les corrections déjà faites sur cette manche seront refaites à la prochaine clôture.", "↩ Rouvrir")) { if (await gameAct("reopen")) toast("↩ Manche rouverte"); } });
   on("gNextM", () => gameAct("nextManche"));
   on("gRank", () => gameAct("showRanking", { show: !g.showRanking }));
   bindRkLand(g);
@@ -3908,6 +3984,10 @@ function tabDistrib(v) {
   h += '<div class="card"><h3>🎧 DJ</h3>' + (djUrl
     ? '<div class="qrbox" data-big="dj">' + qrSvg(djUrl) + '</div><p class="center">Code DJ : <b>' + esc(st.codes.dj) + '</b></p><div class="row" style="justify-content:center"><button class="btn ghost" id="pDj">📄 Fiche DJ (QR + playlist)</button><button class="btn ghost" id="cpDj">📋 Copier la playlist</button></div>'
     : '<p class="muted">Définissez d\'abord le code DJ dans Réglages.</p>') + "</div>";
+  const aiUrl = st.codes.aide ? base + "/?r=aide&c=" + encodeURIComponent(st.codes.aide) + ESSAI_Q : null;
+  h += '<div class="card"><h3>🤝 Assistant (corrections, photos)</h3>' + (aiUrl
+    ? '<p class="small muted">Pour la personne qui vous aide : elle scanne ce QR code et peut corriger les réponses douteuses et prendre les photos des équipes pendant la préparation. Elle ne voit jamais le classement.</p><div class="qrbox" data-big="ai">' + qrSvg(aiUrl) + '</div><p class="center">Code assistant : <b>' + esc(st.codes.aide) + "</b></p>"
+    : '<p class="muted small">Vous avez quelqu\'un pour vous aider à corriger et à prendre les photos des équipes ? Définissez un code assistant dans ⚙️ Réglages → Codes d\'accès, son QR code apparaîtra ici.</p>') + "</div>";
   h += '<div class="card"><h3>📺 Écran géant</h3><p class="small">Adresse à taper sur l\'ordinateur du vidéoprojecteur :</p><div class="url">' + esc(scUrl.replace(/^https?:\/\//, "")) + '</div><div class="row"><button class="btn ghost sm" id="cpSc">📋 Copier l\'adresse</button></div><div class="qrbox" data-big="sc">' + qrSvg(scUrl) + '</div><p class="muted small center">À ouvrir sur l\'ordinateur relié au vidéoprojecteur (double-clic = plein écran). Il n\'affiche jamais les points, seulement le podium final si vous le décidez.</p></div>';
   h += '<div class="card"><h3>🎤 Secours animateur</h3><p class="muted small">Pour reprendre la main sur un autre téléphone si le vôtre tombe en panne. Ne le montrez à personne.</p><button class="btn ghost" id="shAnim">Afficher le QR animateur</button><div id="animQr"></div></div>';
   v.innerHTML = h;
@@ -3915,6 +3995,7 @@ function tabDistrib(v) {
   $$("[data-qt]", v).forEach((e) => (e.onclick = () => { const t = st.teams[Number(e.dataset.qt)]; big("Équipe " + t.id + " – " + t.name, teamUrl(t), "Code de secours : <b>" + esc(t.code) + "</b>"); }));
   const bdj = $('[data-big="dj"]', v); if (bdj) bdj.onclick = () => big("DJ", djUrl, "Code DJ : <b>" + esc(st.codes.dj) + "</b>");
   $('[data-big="sc"]', v).onclick = () => big("Écran géant", scUrl);
+  const bai = $('[data-big="ai"]', v); if (bai) bai.onclick = () => big("🤝 Assistant", aiUrl, "Code assistant : <b>" + esc(st.codes.aide) + "</b>");
   $("#cpSc").onclick = () => copyText(scUrl);
   $("#shAnim").onclick = () => { $("#animQr").innerHTML = '<div class="qrbox">' + qrSvg(base + "/?r=anim&c=" + encodeURIComponent(st.codes.anim) + ESSAI_Q) + '</div><p class="center small">Code animateur : <b>' + esc(st.codes.anim) + "</b></p>"; };
   const on = (id, fn) => { const e = $("#" + id); if (e) e.onclick = fn; };
@@ -3963,7 +4044,8 @@ function tabReglages(v) {
     '<details><summary class="small">Comment l\'installer ?</summary><ol class="pl small"><li>Sur le dongle, installez l\'appli gratuite <b>Downloader</b> (Play Store ou Amazon Appstore).</li><li>Autorisez-la à installer des applis : Paramètres → Applis → Sécurité / Sources inconnues → Downloader.</li><li>Dans Downloader, tapez l\'adresse ci-dessus, puis « Installer ».</li><li>L\'appli « Blind test – Écran » apparaît avec vos applis.</li></ol><p class="small">Télécommande : <b>OK</b> = recharger · <b>OK 5 fois</b> (ou Menu) = basculer vraie soirée / mode essai · <b>Retour 2 fois</b> = quitter.</p></details></div>' +
     '<div class="card keep"><h3>🧠 Morceaux déjà joués</h3><p class="small">' + plural(((S.data && S.data.played) || []).length, "morceau joué", "morceaux joués") + ' lors des parties précédentes. Au tirage au sort, l\'appli prend d\'abord des morceaux jamais joués.</p><button class="btn ghost" id="rPlayed">🧹 Oublier l\'historique</button></div>' +
     '<div class="card keep"><h3>Codes d\'accès</h3><div class="row"><span class="grow">Code animateur : <b>' + esc(st.codes.anim) + '</b></span><button class="btn ghost sm" id="rCA">Changer</button></div>' +
-    '<div class="row"><span class="grow">Code DJ : <b>' + (st.codes.dj ? esc(st.codes.dj) : '<span style="color:var(--ko)">non défini</span>') + '</b></span><button class="btn ghost sm" id="rCD">' + (st.codes.dj ? "Changer" : "Définir") + "</button></div></div>" +
+    '<div class="row"><span class="grow">Code DJ : <b>' + (st.codes.dj ? esc(st.codes.dj) : '<span style="color:var(--ko)">non défini</span>') + '</b></span><button class="btn ghost sm" id="rCD">' + (st.codes.dj ? "Changer" : "Définir") + "</button></div>" +
+    '<div class="row"><span class="grow">Code assistant 🤝 : <b>' + (st.codes.aide ? esc(st.codes.aide) : '<span class="muted">non défini</span>') + '</b></span><button class="btn ghost sm" id="rCH">' + (st.codes.aide ? "Changer" : "Définir") + '</button></div><p class="muted small">L\'assistant aide à corriger les réponses et prend les photos des équipes, sur son propre téléphone. Il ne voit jamais le classement.</p></div>' +
     '<div class="card keep" id="sndCard"><h3>🔈 Son</h3><label class="row"><input type="checkbox" id="rSS" style="width:auto"' + (st.soundScreen ? " checked" : "") + '><span style="flex:1">📺 <b>Le son sort de l\'écran géant</b> (extraits, bruitages, ambiance) : par le câble HDMI du dongle TV ou de l\'ordinateur, vers le vidéoprojecteur ou la télé.</span></label><p class="muted small">Plus besoin de brancher un téléphone à la sono : tous les téléphones deviennent des télécommandes. Sinon, le son sort du téléphone coché « 📻 Les sons sortent de CE téléphone ». Sur un ordinateur ou le navigateur du vidéoprojecteur, cliquez une fois sur l\'écran géant pour autoriser le son (l\'appli TV n\'en a pas besoin).</p></div>' +
     '<div class="card keep"><h3>🎲 Options de jeu</h3><label class="row"><input type="checkbox" id="rSpd" style="width:auto"' + (st.speed ? " checked" : "") + '><span style="flex:1">⚡ <b>Bonus de rapidité</b> : +1 point à l\'équipe qui trouve le titre en premier (pour chaque morceau)</span></label><label class="row"><input type="checkbox" id="rJk" style="width:auto"' + (st.jokers ? " checked" : "") + '><span style="flex:1">🃏 <b>Jokers</b> : chaque équipe a un joker ×2 (sur une manche) et un indice (premières lettres), une seule fois chacun</span></label><p class="muted small">Pris en compte au lancement de la partie, et expliqués dans les règles.</p></div>' +
     '<div class="card keep"><h3>Noms d\'équipe</h3><label class="row"><input type="checkbox" id="rTN" style="width:auto"' + (st.teamNames !== false ? " checked" : "") + '> Les chefs d\'équipe choisissent leur nom sur leur téléphone (avant le début de la partie)</label><p class="muted small">Sinon, les noms tirés au sort (modifiables dans Équipes) sont gardés.</p></div>' +
@@ -3992,10 +4074,12 @@ function tabReglages(v) {
   $("#rJk").onchange = (e) => { st.jokers = e.target.checked; partialSave({ jokers: st.jokers }); };
   $("#rSS").onchange = (e) => { st.soundScreen = e.target.checked; partialSave({ soundScreen: st.soundScreen }); toast(st.soundScreen ? "📺 Le son sortira de l'écran géant" : "📻 Le son sortira du téléphone de la sono"); };
   const setCode = async (kind) => {
-    const c = await ask(kind === "anim" ? "Nouveau code animateur" : "Code du DJ", { numeric: true, type: "tel", help: "3 à 12 caractères (4 chiffres conseillés). Notez-le bien !" });
+    const c = await ask(kind === "anim" ? "Nouveau code animateur" : kind === "aide" ? "Code de l'assistant" : "Code du DJ", { numeric: true, type: "tel", help: "3 à 12 caractères (4 chiffres conseillés). Notez-le bien !" });
     if (c == null) return; if (c.length < 3) return toast("3 caractères minimum");
     if (kind === "anim" && c === st.codes.dj) return toast("Le code animateur doit être différent du code DJ");
     if (kind === "dj" && c === st.codes.anim) return toast("Le code DJ doit être différent du code animateur");
+    if (kind === "aide" && (c === st.codes.anim || c === st.codes.dj)) return toast("Le code assistant doit être différent des codes animateur et DJ");
+    if (kind !== "aide" && c === st.codes.aide) return toast("Ce code est déjà celui de l'assistant");
     const codes = Object.assign({}, st.codes); codes[kind] = c;
     try {
       await api("/setup", { method: "POST", body: { setup: { codes }, partial: true } });
@@ -4003,7 +4087,7 @@ function tabReglages(v) {
       toast("Code enregistré ✓"); tabReglages(v); pollNow();
     } catch (e) { toast(e.message); }
   };
-  $("#rCA").onclick = () => setCode("anim"); $("#rCD").onclick = () => setCode("dj");
+  $("#rCA").onclick = () => setCode("anim"); $("#rCD").onclick = () => setCode("dj"); $("#rCH").onclick = () => setCode("aide");
   $("#rExp").onclick = () => {
     const cfg = { app: "blindtest", v: 1, name: st.name, scoring: st.scoring, extractSec: st.extractSec, answerSec: st.answerSec, manches: st.manches, teams: st.teams };
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(cfg, null, 1)], { type: "application/json" })); a.download = "blind-test-config.json"; a.click();

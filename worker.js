@@ -10,7 +10,7 @@ const json = (o, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-const APP_V = "2026-11-30-04h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
+const APP_V = "2026-11-30-05h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
 const defaultSetup = () => ({
   name: "Blind test",
   codes: { anim: null, dj: null },
@@ -256,6 +256,8 @@ export class Soiree extends DurableObject {
       if (c.anim && code === c.anim) return "anim";
       return c.dj && code === c.dj ? "dj" : null;
     }
+    // 🤝 assistant : corrige les réponses et prend les photos d'équipe (ne voit jamais le classement)
+    if (role === "aide") return c.aide && code === c.aide ? "aide" : null;
     if (role === "team") {
       const t = this.setup.teams.find((x) => x.id === teamId);
       return t && String(t.code).toUpperCase() === code.toUpperCase() ? "team" : null;
@@ -389,6 +391,7 @@ export class Soiree extends DurableObject {
       name: setup.name,
       needInit: !setup.codes.anim,
       djReady: !!setup.codes.dj,
+      aideReady: !!setup.codes.aide,
       // joined = l'équipe a scanné son QR code ; named = elle a choisi son nom (prête)
       teams: setup.teams.map((t) => ({ id: t.id, name: t.name, members: t.members, joined: !!this.seen[t.code], ph: this.photos[t.code] || 0, named: setup.teamNames === false || !/^Équipe \d+$/.test(t.name) })),
       status: game.status,
@@ -464,7 +467,7 @@ export class Soiree extends DurableObject {
     const code = (request.headers.get("x-code") || "").trim();
     const teamId = Number(request.headers.get("x-team") || 0);
     if (request.headers.get("x-essai") === "1" && !this.setup.codes.anim) {
-      this.setup.codes = { anim: "1234", dj: "5678" };
+      this.setup.codes = { anim: "1234", dj: "5678", aide: "4321" };
       this.setup.name = "Blind test – ESSAI";
       await this.save("setup");
     }
@@ -553,7 +556,7 @@ export class Soiree extends DurableObject {
       return new Response(bin, { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=604800" } });
     }
     if (path === "/photo" && method === "POST") {
-      const id = who === "team" ? teamId : who === "anim" ? Number(body.teamId) : 0;
+      const id = who === "team" ? teamId : who === "anim" || who === "aide" ? Number(body.teamId) : 0;
       const t = id && this.setup.teams.find((x) => x.id === id);
       if (!t) return json({ error: "non autorisé" }, 401);
       if (body.remove) {
@@ -642,6 +645,25 @@ export class Soiree extends DurableObject {
       });
     }
 
+    // ---- assistant : réponses de la manche en cours (sans classement, sans codes d'équipe)
+    if (path === "/aide" && method === "GET") {
+      if (who !== "aide") return json({ error: "non autorisé" }, 401);
+      const g = this.game, m = g.m, cur = this.setup.manches[m];
+      const live = {};
+      if (g.status === "running" && cur && g.states[m] === "open") this.setup.teams.forEach((t) => {
+        const ans = (this.answers[m] || {})[t.id] || [];
+        live[t.id] = cur.songs.map((sg, i) => { const x = ans[i] || {}; return (x.t || x.a) ? judgeSong(x, sg, isOne(cur)) : null; });
+      });
+      return json({
+        pub: this.pub(),
+        setup: { teams: this.setup.teams.map((t) => ({ id: t.id, name: t.name, members: t.members })), manches: this.setup.manches.map((x, i) => ({ title: x.title, mult: x.mult || 1, label2: x.label2 || "Artiste", songs: i === m ? x.songs.map((sg) => ({ t: sg.t, a: sg.a })) : [] })) },
+        game: { status: g.status, m, k: g.k, states: g.states || [] },
+        answers: { [m]: this.answers[m] || {} },
+        results: { [m]: this.results[m] || {} },
+        live: g.status === "running" && cur && g.states[m] === "open" ? live : null,
+      });
+    }
+
     // ---- animateur
     if (path === "/anim" && method === "GET") {
       if (who !== "anim") return json({ error: "non autorisé" }, 401);
@@ -679,6 +701,7 @@ export class Soiree extends DurableObject {
       if (s.codes) {
         if (typeof s.codes.anim === "string" && s.codes.anim.trim().length >= 3) this.setup.codes.anim = clip(s.codes.anim.trim(), 12);
         if (typeof s.codes.dj === "string") this.setup.codes.dj = s.codes.dj.trim() ? clip(s.codes.dj.trim(), 12) : null;
+        if (typeof s.codes.aide === "string") this.setup.codes.aide = s.codes.aide.trim() ? clip(s.codes.aide.trim(), 12) : null;
       }
       if (s.scoring) {
         this.setup.scoring = {
@@ -757,6 +780,11 @@ export class Soiree extends DurableObject {
           res[t.id] = cur.songs.map((s, i) => judgeSong(ans[i], s, isOne(cur)));
         });
         this.results[g.m] = res;
+        await this.save("results");
+      } else if (act === "reopen") {
+        // ↩ clôture faite trop tôt : la manche repart (les réponses des équipes sont gardées, les corrections refaites à la clôture)
+        if (g.states[g.m] !== "closed") return json({ error: "seule une manche close (pas encore publiée) peut être rouverte" }, 409);
+        g.states[g.m] = "open"; delete this.results[g.m];
         await this.save("results");
       } else if (act === "publish") {
         if (g.states[g.m] !== "closed") return json({ error: "clore la manche d'abord" }, 409);
@@ -863,7 +891,7 @@ export class Soiree extends DurableObject {
     }
 
     if (path === "/review" && method === "POST") {
-      if (who !== "anim") return json({ error: "non autorisé" }, 401);
+      if (who !== "anim" && who !== "aide") return json({ error: "non autorisé" }, 401);
       const it = ((this.results[body.m] || {})[body.teamId] || [])[body.i];
       if (!it || !["t", "a"].includes(body.field) || !["ok", "ko", "doubt"].includes(body.status)) return json({ error: "invalide" }, 400);
       it[body.field] = body.status;
