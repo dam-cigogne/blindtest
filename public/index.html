@@ -543,7 +543,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-11-30-02h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
+const APP_V = "2026-11-30-03h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
 function appVersionCheck(p) {
   if (!p || !p.app || p.app === APP_V || S.appWarned) return;
   const r = S.sess && S.sess.role;
@@ -1974,7 +1974,7 @@ function packGen(o) {
   const used = new Set(), cnt = {};
   return order.slice(0, o.n).map((th, i) => {
     cnt[th.id] = (cnt[th.id] || 0) + 1;
-    const songs = lvPick(th.songs, o.k, used, o.lvl || 0); songs.forEach((x) => used.add(sKey(x)));
+    const songs = lvPick(poolOf(th), o.k, used, o.lvl || 0); songs.forEach((x) => used.add(sKey(x)));
     const fin = o.fin && i === o.n - 1 && o.n > 1;
     return { title: (fin ? "Finale – " : "") + th.title + (cnt[th.id] > 1 ? " (" + cnt[th.id] + ")" : ""), mult: fin ? 2 : 1, label2: th.label2, theme: th.id, lvl: o.lvl || 0, songs };
   });
@@ -1993,7 +1993,7 @@ function packMaker(v) {
       const i = Number(b.dataset.pkr), m = res[i], ex = new Set();
       res.forEach((x, j) => { if (j !== i) x.songs.forEach((y) => ex.add(sKey(y))); });
       m.songs.forEach((y) => ex.add(sKey(y)));
-      const th = LIB.themes.find((t) => t.id === m.theme); const got = lvPick(th.songs, P.k, ex, P.lvl || 0);
+      const th = LIB.themes.find((t) => t.id === m.theme); const got = lvPick(poolOf(th), P.k, ex, P.lvl || 0);
       if (got.length < P.k) return toast("Plus assez d'autres morceaux dans ce style");
       m.songs = got; b.closest(".pkm").querySelector(".small").innerHTML = got.map((x) => esc(x.t) + " – " + esc(x.a)).join(" · ");
     }));
@@ -2073,7 +2073,7 @@ function livePanel() {
 function kidsManches() {
   const ex = new Set(), th = (id) => LIB.themes.find((t) => t.id === id);
   const take = (pool, n) => { const got = pickFrom(pool, n, ex); got.forEach((x) => ex.add(sKey(x))); return got; };
-  const mk = (id, title, mult, pool) => ({ title, mult, label2: th(id).label2, theme: id, songs: take(pool || th(id).songs, 5) });
+  const mk = (id, title, mult, pool) => ({ title, mult, label2: th(id).label2, theme: id, songs: take(pool || poolOf(th(id)), 5) });
   return [
     mk("kdisney", "Disney & Pixar", 1), mk("kados", "Tubes ados", 1), mk("kanime", "Dessins animés & séries", 1),
     mk("kados", "Tubes ados (2)", 1), mk("kdisney", "Disney & Pixar (2)", 1), mk("kados", "Finale – Tubes ados", 2),
@@ -2082,7 +2082,7 @@ function kidsManches() {
 // Packs thématiques : [style, titre, ×points]
 function themePack(spec, lvl) {
   const ex = new Set(), th = (id) => LIB.themes.find((t) => t.id === id);
-  return spec.filter(([id]) => th(id)).map(([id, title, mult]) => { const got = lvPick(th(id).songs, 5, ex, lvl || 0); got.forEach((x) => ex.add(sKey(x))); return { title, mult: mult || 1, label2: th(id).label2, theme: id, lvl: lvl || 0, songs: got }; });
+  return spec.filter(([id]) => th(id)).map(([id, title, mult]) => { const got = lvPick(poolOf(th(id)), 5, ex, lvl || 0); got.forEach((x) => ex.add(sKey(x))); return { title, mult: mult || 1, label2: th(id).label2, theme: id, lvl: lvl || 0, songs: got }; });
 }
 const PACKS = {
   expert: { name: "💀 Pack expert (hyper dur)", desc: "6 manches de 5 au niveau 💀 Hyper dur (morceaux pointus, extraits de 4 s pris au hasard) : Expert, Chanson française classique, Disco & Funk, Séries TV, Jeux vidéo, finale Expert ×2.", lvl: 4, chrono: null,
@@ -3200,7 +3200,39 @@ function pickFrom(pool, n, exclude) {
   pickFrom.reused = got.filter((s) => pl.has(sKey(s))).length;
   return got;
 }
-function pickSongs(themeId, n, exclude, lvl) { const th = themeById(themeId); return th ? lvPick(th.songs, n, exclude, lvl) : []; }
+function pickSongs(themeId, n, exclude, lvl) { const th = themeById(themeId); return th ? lvPick(poolOf(th), n, exclude, lvl) : []; }
+// 📦 Réserve Deezer automatique : quand un style n'a presque plus de morceaux jamais joués,
+// l'appli va chercher des playlists Deezer du même style et complète les tirages avec (jamais joués d'abord).
+// Seulement pour les styles « titre + artiste » (pour les films / séries / jeux, Deezer ne donne pas le nom de l'œuvre).
+const RESQ = { s6070: "années 60 70", s80: "années 80", s90: "années 90", s00: "années 2000", s10: "hits 2010", fr: "variété française", fete: "tubes soirée", rock: "rock classique", rap: "rap français", kados: "hits ados", noel: "chansons de noël", disco: "disco funk", chanson: "chanson française classique", expert: "new wave post punk" };
+const RES = {};
+(function () { Object.keys(RESQ).forEach((id) => { const c = LS.get("bt_res_" + id, null); if (c && c.t > Date.now() - 7 * 864e5 && Array.isArray(c.x)) RES[id] = c.x; }); })();
+function poolOf(th) { return th ? th.songs.concat(RES[th.id] || []) : []; }
+const freshCount = (th) => { const pl = playedSet(); return th.songs.filter((x) => !pl.has(sKey(x))).length; };
+async function resFetch(id) {
+  const th = themeById(id); if (!th || !RESQ[id]) return [];
+  const r = await fetch("/api/dzpl?q=" + encodeURIComponent(RESQ[id])).then((x) => x.json()).catch(() => ({ items: [] }));
+  const out = [], seen = new Set(th.songs.map(sKey));
+  for (const pl of (r.items || []).slice(0, 3)) {
+    const t = await fetch("/api/dzpl?id=" + pl.id).then((x) => x.json()).catch(() => ({ tracks: [] }));
+    (t.tracks || []).forEach((x) => { const k = sKey(x); if (!seen.has(k) && x.t && x.a) { seen.add(k); out.push(Object.assign(x, { h: "Extrait" })); } });
+    if (out.length >= 250) break;
+  }
+  if (out.length) { RES[id] = out.slice(0, 300); LS.set("bt_res_" + id, { t: Date.now(), x: RES[id] }); }
+  return RES[id] || [];
+}
+function resWarm(force) {
+  if (S.resBusy) return;
+  const ids = Object.keys(RESQ).filter((id) => { const th = themeById(id); return th && !(RES[id] && RES[id].length) && (force || freshCount(th) < 15); });
+  if (!ids.length) return;
+  S.resBusy = 1;
+  (async () => { for (const id of ids) { try { await resFetch(id); } catch (e) {} } S.resBusy = 0; })();
+}
+function freshHtml() {
+  const pl = playedSet(); let tot = 0, fresh = 0, res = 0;
+  LIB.themes.forEach((t) => { tot += t.songs.length; fresh += t.songs.filter((x) => !pl.has(sKey(x))).length; res += (RES[t.id] || []).filter((x) => !pl.has(sKey(x))).length; });
+  return '<p class="small muted" style="margin:6px 0">🎵 Morceaux jamais joués : <b>' + fresh + " / " + tot + "</b>" + (res ? " + <b>" + res + "</b> en réserve Deezer 📦" : "") + " · la réserve Deezer se remplit toute seule quand un style s'épuise.</p>";
+}
 // 🎚 Niveaux de difficulté : 1 Facile · 2 Moyen · 3 Difficile · 4 Hyper dur
 const LV = [["", "Normal"], ["🟢", "Facile"], ["🟡", "Moyen"], ["🔴", "Difficile"], ["💀", "Hyper dur"]];
 const LVDESC = ["morceaux au hasard, passage et durée habituels", "les plus grands tubes, extrait de 15 s sur le refrain", "tubes connus et moins connus, extrait habituel", "morceaux moins connus, extrait de 7 s pris n'importe où (pas forcément le refrain)", "morceaux pointus, extrait de 4 s pris au hasard dans le morceau"];
@@ -3426,6 +3458,7 @@ function editSong(i, j, v, isNew) {
 }
 function tabManches(v) {
   const keepY = pgY();
+  resWarm();
   const M = S.draft.manches, st = S.draft;
   const nS = M.reduce((a, m) => a + m.songs.length, 0);
   const dur = Math.round((nS * (st.extractSec + st.answerSec + 6) + M.length * 90) / 60);
@@ -3435,8 +3468,8 @@ function tabManches(v) {
   const ml = !!st.mLock && !isLocked();
   let h = lockBanner() + (ml ? '<div class="lock keep">🔒 <b>Manches verrouillées</b> : rien ne peut être modifié par erreur. <button class="btn ghost sm keep" id="mUnlock">🔓 Déverrouiller</button></div>' : "") + '<div class="card"><b>' + plural(M.length, "manche") + " · " + plural(nS, "morceau", "morceaux") + "</b> · durée estimée ≈ " + dur + " min" +
     '<div class="row"><button class="btn ok sm keep" id="mSaveP">💾 Enregistrer la partie</button>' + (isLocked() ? "" : (ml ? "" : '<button class="btn ghost sm keep" id="mLockB">🔒 Verrouiller les manches</button>')) + '<button class="btn sm keep" id="mCombo">🎛 Garder en combo</button><button class="btn alt sm keep" id="mLib">📚 Mes combos &amp; manches</button>' +
-    '<button class="btn ghost sm keep" id="mSelB">☑ Sélectionner</button><button class="btn ghost sm keep" id="mOpenAll">' + (M.length && M.every((m) => S.mOpen.has(m)) ? "▴ Tout replier" : "▾ Tout déplier") + "</button></div>" +
-    '<details class="mtools"' + (S.mTools || !M.length ? " open" : "") + '><summary>🛠 Ajouter une manche, packs, playlist, extraits, durée</summary>' + durHtml(st) + '<div class="row"><button class="btn alt sm" id="mAdd">+ Ajouter une manche</button><button class="btn sm" id="mPack">🎲 Créer un pack au hasard</button><button class="btn ghost sm" id="mDef">↺ Pack par défaut (8 manches)</button><button class="btn ghost sm" id="mKids">🧒 Pack enfants 10-16 ans</button><button class="btn ghost sm" id="mPkNoel">🎄 Pack Noël</button><button class="btn ghost sm" id="mPkExp">💀 Pack expert</button><button class="btn ghost sm keep" id="mCopy">📋 Copier la playlist</button><button class="btn ghost sm keep" id="mChk">🔊 Vérifier les extraits</button></div></details>' +
+    '<button class="btn alt sm" id="mAdd2">➕ Ajouter une manche</button><button class="btn ghost sm keep" id="mSelB">☑ Sélectionner</button><button class="btn ghost sm keep" id="mOpenAll">' + (M.length && M.every((m) => S.mOpen.has(m)) ? "▴ Tout replier" : "▾ Tout déplier") + "</button></div>" +
+    '<details class="mtools"' + (S.mTools || !M.length ? " open" : "") + '><summary>🛠 Ajouter une manche, packs, playlist, extraits, durée</summary>' + freshHtml() + durHtml(st) + '<div class="row"><button class="btn alt sm" id="mAdd">+ Ajouter une manche</button><button class="btn sm" id="mPack">🎲 Créer un pack au hasard</button><button class="btn ghost sm" id="mDef">↺ Pack par défaut (8 manches)</button><button class="btn ghost sm" id="mKids">🧒 Pack enfants 10-16 ans</button><button class="btn ghost sm" id="mPkNoel">🎄 Pack Noël</button><button class="btn ghost sm" id="mPkExp">💀 Pack expert</button><button class="btn ghost sm keep" id="mCopy">📋 Copier la playlist</button><button class="btn ghost sm keep" id="mChk">🔊 Vérifier les extraits</button></div></details>' +
     '<p class="muted small">Touchez une manche pour l\'ouvrir. Glissez ☰ avec le doigt pour changer l\'ordre. Dans une manche : choisissez un style puis « 🎲 Tirer au sort », ▶ pour écouter, ✏️ pour modifier, ⭐ pour la garder dans « Mes manches ».</p></div>';
   M.forEach((m, i) => {
     const th = themeById(m.theme), sty = isDz(m.theme) ? "🌐 " + (m.dz || "Deezer") : th ? th.title : "Libre";
@@ -3458,7 +3491,9 @@ function tabManches(v) {
       (m.songs.length ? m.songs.map((s, j) => songCard(s, j, m)).join("") : '<p class="muted small" style="padding:8px 0">Aucun morceau : « 🎲 Tirer au sort » ou « + Morceau vide ».</p>') +
       '<div class="row"><button class="btn ghost sm" data-a="draw">🎲 Tirer au sort</button><button class="btn ghost sm" data-a="addlib">+ Morceau du style</button><button class="btn ghost sm" data-a="adds">+ Morceau vide</button></div></div>';
   });
+  if (!S.mSelMode) h += '<button class="btn alt big" id="mAdd3" style="margin:10px 0 20px">➕ Ajouter une manche</button>';
   v.innerHTML = h;
+  ["mAdd2", "mAdd3"].forEach((id) => { const e = $("#" + id, v); if (e) e.onclick = () => $("#mAdd", v).click(); });
   $("#mCopy").onclick = () => copyText(playlistText(S.draft.manches));
   $("#mChk").onclick = () => {
     let dirty = false;
