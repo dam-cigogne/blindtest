@@ -1,6 +1,6 @@
 // Blind test: serveur (Cloudflare Worker + Durable Object)
 import { DurableObject } from "cloudflare:workers";
-import { judgeSong } from "./matcher.js";
+import { judgeSong, norm } from "./matcher.js";
 // manche « Films / Séries » : une seule réponse (le nom de l'œuvre)
 const isOne = (m) => !!m && (m.label2 || "Artiste") !== "Artiste";
 
@@ -10,7 +10,7 @@ const json = (o, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-const APP_V = "2026-11-30-03h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
+const APP_V = "2026-11-30-04h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
 const defaultSetup = () => ({
   name: "Blind test",
   codes: { anim: null, dj: null },
@@ -203,6 +203,7 @@ function cleanManches(arr) {
     theme: clip(m.theme, 24),
     dz: clip(m.dz, 80),
     lvl: Math.max(0, Math.min(4, Math.round(Number(m.lvl) || 0))) || undefined, // 🎚 niveau de difficulté
+    fx: ["rev", "fast", "flash"].includes(m.fx) ? m.fx : undefined, // 🎛 effet : à l'envers, accéléré, flash 1 s
     amb: m.amb && m.amb.t ? { t: clip(m.amb.t, 100), a: clip(m.amb.a, 100) } : null,
     songs: (Array.isArray(m.songs) ? m.songs : []).slice(0, 20).map((x) => ({
       t: clip(x.t, 100), a: clip(x.a, 100), h: clip(x.h, 80), at: cleanList(x.at), aa: cleanList(x.aa), pv: cleanPv(x.pv),
@@ -275,7 +276,12 @@ export class Soiree extends DurableObject {
         items.forEach((it) => {
           pts += (it.t === "ok" ? sc.title : 0) + (it.a === "ok" ? sc.artist : 0);
         });
+        const fast = this.game.speed ? (this.firsts(i)[r.id] || 0) : 0; // ⚡ +1 par morceau trouvé en premier
+        r.speed = (r.speed || 0) + fast;
+        pts += fast;
         pts *= mults[i] || m.mult || 1;
+        const jk = (this.game.jk || {})[r.id];
+        if (jk && jk.x2 === i) { pts *= 2; r.x2 = i; } // 🃏 joker ×2 joué sur cette manche
         r.perManche[i] = pts;
         r.total += pts;
       });
@@ -295,6 +301,47 @@ export class Soiree extends DurableObject {
       if (ti(r) < 1e6 && ((p && p.total === r.total) || (rows[i + 1] && rows[i + 1].total === r.total))) r.tb = true;
     });
     return rows;
+  }
+
+  // ⚡ Pour chaque morceau d'une manche : l'équipe qui a trouvé le titre (ou l'œuvre) le plus tôt
+  firsts(i) {
+    const res = this.results[i] || {}, ans = this.answers[i] || {}, out = {};
+    const n = ((this.setup.manches[i] || {}).songs || []).length;
+    for (let k = 0; k < n; k++) {
+      let best = null, bw = Infinity;
+      Object.keys(res).forEach((tid) => { const it = (res[tid] || [])[k], a = (ans[tid] || [])[k]; if (it && it.t === "ok" && a && a.w && a.w < bw) { bw = a.w; best = tid; } });
+      if (best) out[best] = (out[best] || 0) + 1;
+    }
+    return out;
+  }
+  // 📊 Bilan de fin de soirée
+  stats() {
+    const S = this.setup, R = this.ranking(), name = (id) => (S.teams.find((t) => String(t.id) === String(id)) || {}).name || "?";
+    const songs = [], fastest = {}, typos = {}, best = { pts: -1 };
+    S.manches.forEach((m, i) => {
+      if (this.game.states[i] !== "published") return;
+      const res = this.results[i] || {}, ans = this.answers[i] || {};
+      Object.entries(this.firsts(i)).forEach(([tid, n]) => (fastest[tid] = (fastest[tid] || 0) + n));
+      m.songs.forEach((sg, k) => {
+        let found = 0;
+        Object.keys(res).forEach((tid) => {
+          const it = (res[tid] || [])[k], a = (ans[tid] || [])[k] || {};
+          if (it && it.t === "ok") { found++; if (norm(a.t || "") !== norm(sg.t)) typos[tid] = (typos[tid] || 0) + 1; }
+          if (it && it.a === "ok" && !isOne(m) && norm(a.a || "") !== norm(sg.a)) typos[tid] = (typos[tid] || 0) + 1;
+        });
+        songs.push({ t: sg.t, a: sg.a, found });
+      });
+      R.forEach((r) => { if ((r.perManche[i] || 0) > best.pts) Object.assign(best, { pts: r.perManche[i] || 0, team: r.name, manche: m.title }); });
+    });
+    const top = (o) => { const e = Object.entries(o).sort((a, b) => b[1] - a[1])[0]; return e ? { team: name(e[0]), n: e[1] } : null; };
+    const T = S.teams.length || 1;
+    const sorted = songs.slice().sort((a, b) => b.found - a.found);
+    return {
+      fastest: top(fastest), typos: top(typos), best: best.pts > 0 ? best : null,
+      easy: sorted[0] && sorted[0].found ? Object.assign({ of: T }, sorted[0]) : null,
+      nobody: songs.filter((x) => !x.found).slice(0, 3),
+      songs: songs.length, answers: Object.values(this.answers).reduce((a, mm) => a + Object.values(mm).reduce((b, arr) => b + arr.filter((x) => x && (x.t || x.a)).length, 0), 0),
+    };
   }
 
   // Garde le podium de la soirée (avec les photos) dès que tout le classement est révélé, sans égalité pour la 1re place
@@ -351,10 +398,13 @@ export class Soiree extends DurableObject {
       started: game.started,
       phaseStart: game.phaseStart,
       // durée de l'extrait : celle réglée pour le morceau en cours, sinon celle par défaut
-      extractSec: (() => { const c = game.status === "running" && setup.manches[game.m] && setup.manches[game.m].songs[game.k]; return (c && c.d) || setup.extractSec; })(),
+      extractSec: (() => { const mm = game.status === "running" && setup.manches[game.m], c = mm && mm.songs[game.k]; if (mm && mm.fx === "flash") return 1; return (c && c.d) || setup.extractSec; })(),
       extractBase: setup.extractSec,
       answerSec: setup.answerSec,
       showRanking: !!game.showRanking,
+      speed: game.status === "setup" ? !!setup.speed : !!game.speed, jokers: game.status === "setup" ? !!setup.jokers : !!game.jokers,
+      jkFeed: game.jkFeed && Date.now() - game.jkFeed.at < 12000 ? game.jkFeed : null,
+      stats: game.showStats && game.status === "finished" ? this.stats() : null,
       showRules: !!game.showRules,
       // équipes à l'écran : toutes, ou une par une (pour appeler chaque personne)
       showTeams: game.showTeams ? (game.showTeams === true ? { mode: "all", i: 0 } : game.showTeams) : null,
@@ -379,6 +429,7 @@ export class Soiree extends DurableObject {
         n: m.songs.length,
         label2: m.label2 || "Artiste",
         one: isOne(m),
+        fx: m.fx || "",
         state: game.states[i] || "pending",
         reveal: game.states[i] === "published" ? m.songs.map((s) => ({ t: s.t, a: s.a })) : null,
       })),
@@ -457,11 +508,19 @@ export class Soiree extends DurableObject {
       const mine = {};
       Object.keys(this.answers).forEach((m) => { if (this.answers[m][teamId]) mine[m] = this.answers[m][teamId]; });
       const rk = this.game.showRanking ? (this.game.status === "finished" ? this.revealed() : this.ranking()).find((r) => r.id === teamId) || null : null;
+      const J = ((this.game.jk || {})[teamId]) || {};
+      let hint = null;
+      if (J.hint && J.hint === this.game.m + ":" + this.game.k) { // indice du morceau en cours seulement
+        const mm = this.setup.manches[this.game.m], sg = mm && mm.songs[this.game.k];
+        const mask = (x) => String(x || "").split(/\s+/).filter(Boolean).map((w) => [w.charAt(0).toUpperCase()].concat(Array(Math.max(0, w.length - 1)).fill("_")).join(" ")).join("   ");
+        if (sg) hint = isOne(mm) ? { t: mask(sg.a) } : { t: mask(sg.t), a: mask(sg.a) };
+      }
       return json({
         pub: this.pub(),
         team: { id: t.id, name: t.name, members: t.members },
         answers: mine,
         me: rk || null,
+        jk: { x2: J.x2 != null ? J.x2 : null, hint: !!J.hint }, hint,
       });
     }
 
@@ -523,6 +582,22 @@ export class Soiree extends DurableObject {
       return json({ ok: true });
     }
 
+    // 🃏 Jokers : ×2 sur la manche en cours, ou un indice (premières lettres) pour le morceau en cours ; une seule fois chacun
+    if (path === "/team/joker" && method === "POST") {
+      if (who !== "team") return json({ error: "non autorisé" }, 401);
+      const g = this.game, type = body.type;
+      if (!g.jokers) return json({ error: "pas de jokers dans cette partie" }, 409);
+      if (g.status !== "running" || g.states[g.m] !== "open") return json({ error: "attendez qu'une manche soit en cours" }, 409);
+      g.jk = g.jk || {}; const J = (g.jk[teamId] = g.jk[teamId] || {});
+      if (type === "x2") { if (J.x2 != null) return json({ error: "joker ×2 déjà utilisé" }, 409); J.x2 = g.m; }
+      else if (type === "hint") { if (J.hint) return json({ error: "indice déjà utilisé" }, 409); J.hint = g.m + ":" + g.k; }
+      else return json({ error: "joker inconnu" }, 400);
+      const t = this.setup.teams.find((x) => x.id === teamId) || {};
+      g.jkFeed = { team: t.name, type, at: Date.now() };
+      await this.save("game");
+      return json({ ok: true });
+    }
+
     if (path === "/team/answers" && method === "PUT") {
       if (who !== "team") return json({ error: "non autorisé" }, 401);
       const m = Number(body.m);
@@ -539,10 +614,12 @@ export class Soiree extends DurableObject {
       for (let i = 0; i < n; i++) {
         const o = old[i] || { t: "", a: "" };
         const x = (body.answers || [])[i];
-        if (x && (i === g.k || i === late)) arr.push({ t: clip(x.t, 100), a: clip(x.a, 100) });
-        else {
+        if (x && (i === g.k || i === late)) {
+          const nt = clip(x.t, 100), na = clip(x.a, 100), ch = nt !== (o.t || "") || na !== (o.a || "");
+          arr.push({ t: nt, a: na, w: ch ? Date.now() : o.w }); // w = heure de la dernière modification (⚡ bonus de rapidité)
+        } else {
           if (x && (clip(x.t, 100) !== (o.t || "") || clip(x.a, 100) !== (o.a || ""))) refused.push(i);
-          arr.push({ t: o.t || "", a: o.a || "" });
+          arr.push({ t: o.t || "", a: o.a || "", w: o.w });
         }
       }
       this.answers[m] = this.answers[m] || {};
@@ -611,6 +688,8 @@ export class Soiree extends DurableObject {
       }
       if (typeof s.teamNames === "boolean") this.setup.teamNames = s.teamNames;
       if (typeof s.soundScreen === "boolean") this.setup.soundScreen = s.soundScreen;
+      if (typeof s.speed === "boolean") this.setup.speed = s.speed;
+      if (typeof s.jokers === "boolean") this.setup.jokers = s.jokers;
       if (s.sfxSet && typeof s.sfxSet === "object") { // vrais bruitages choisis par l'animateur
         const o = {};
         Object.keys(s.sfxSet).slice(0, 12).forEach((k) => { const x = s.sfxSet[k]; if (/^[a-z]{2,10}$/.test(k) && x && /^(dz|it)$/.test(x.s) && /^\d+$/.test(String(x.id))) o[k] = { s: x.s, id: String(x.id), t: clip(x.t, 120), o: Math.max(0, Math.min(25, Number(x.o) || 0)), d: Math.max(1, Math.min(15, Number(x.d) || 6)) }; });
@@ -657,10 +736,11 @@ export class Soiree extends DurableObject {
         if (!this.setup.teams.length || !mans.length) return json({ error: "il faut des équipes et des manches" }, 400);
         this.game = { status: "running", runId: Date.now(), m: 0, k: 0, started: false, phaseStart: 0, states: mans.map((_, i) => (i === 0 ? "open" : "pending")), showRanking: false,
           // barème et coefficients FIGÉS au lancement : changer les réglages ensuite ne modifie jamais les points d'une partie
-          scoring: { title: Number(this.setup.scoring.title) || 0, artist: Number(this.setup.scoring.artist) || 0 }, mults: mans.map((m) => Number(m.mult) || 1) };
+          scoring: { title: Number(this.setup.scoring.title) || 0, artist: Number(this.setup.scoring.artist) || 0 }, mults: mans.map((m) => Number(m.mult) || 1),
+          speed: !!this.setup.speed, jokers: !!this.setup.jokers, jk: {} };
         this.answers = {}; this.results = {}; this.adjust = {};
         await this.save("game", "answers", "results", "adjust");
-      } else if (g.status !== "running" && act !== "showRanking" && act !== "showRules" && act !== "showTeams" && act !== "showQr" && act !== "reveal" && act !== "tbShow" && act !== "tbWin" && act !== "tbUndo" && act !== "finView" && act !== "showPhoto" && act !== "sfx" && act !== "bgm" && act !== "podStep" && act !== "podLand" && act !== "land") {
+      } else if (g.status !== "running" && act !== "showRanking" && act !== "showStats" && act !== "showRules" && act !== "showTeams" && act !== "showQr" && act !== "reveal" && act !== "tbShow" && act !== "tbWin" && act !== "tbUndo" && act !== "finView" && act !== "showPhoto" && act !== "sfx" && act !== "bgm" && act !== "podStep" && act !== "podLand" && act !== "land") {
         return json({ error: "jeu non démarré" }, 409);
       } else if (act === "play") {
         g.started = true; g.phaseStart = Date.now(); g.showRanking = false; g.showPhoto = null; if (g.bgm) g.bgm.on = false; // la musique reprend : l'écran revient au jeu
@@ -747,6 +827,8 @@ export class Soiree extends DurableObject {
         g.tbShow = null;
       } else if (act === "tbUndo") {
         g.tb = []; g.tbShow = null;
+      } else if (act === "showStats") {
+        g.showStats = !!body.show;
       } else if (act === "showRanking") {
         g.showRanking = !!body.show;
         if (g.showRanking) { g.rankAt = Date.now(); g.showTeams = false; g.showRules = false; g.showQr = null; } // relance l'animation

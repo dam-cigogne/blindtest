@@ -278,6 +278,11 @@ ol.pl{padding-left:22px;margin:6px 0}ol.pl li{margin:5px 0}ol.pl li.done{opacity
 #mSelBar .sbt{display:flex;align-items:center;gap:8px;margin-bottom:8px}#mSelBar .sbt b{flex:1}#mSelBar .sbb{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .chip.lv1{color:#2ecc8f;border-color:#2ecc8f}.chip.lv2{color:#ffcf4a;border-color:#ffcf4a}.chip.lv3{color:#ff5a5a;border-color:#ff5a5a}.chip.lv4{color:#fff;background:#7a1d3a;border-color:#ff5a5a}
 .pklv button.on{background:var(--pri)!important;border-color:var(--pri)!important;color:#fff!important;font-weight:800}
+.stats{padding:1vw 3vw}.stg{display:grid;grid-template-columns:repeat(3,1fr);gap:1.5vw;margin-top:2vw;text-align:left}
+.stc{background:var(--card);border:.2vw solid var(--line);border-radius:1.5vw;padding:1.4vw 1.6vw;animation:up .7s ease both}.stc:nth-child(2){animation-delay:.2s}.stc:nth-child(3){animation-delay:.4s}.stc:nth-child(4){animation-delay:.6s}.stc:nth-child(5){animation-delay:.8s}.stc:nth-child(6){animation-delay:1s}
+.sti{font-size:3.4vw}.stt{font-size:1.5vw;color:var(--mu);font-weight:700}.stv{font-size:2.3vw;font-weight:900;margin:.4vw 0}.sts{font-size:1.4vw;color:var(--mu)}
+#jkBan{position:fixed;left:50%;top:4vh;transform:translate(-50%,-30vh);z-index:90;background:linear-gradient(90deg,#ff9f1a,#ff4fa3);color:#fff;font-weight:900;font-size:3vw;padding:1.4vw 3vw;border-radius:1.5vw;box-shadow:0 1vw 3vw rgba(0,0,0,.6);transition:transform .5s cubic-bezier(.2,1.4,.4,1);white-space:nowrap}#jkBan.show{transform:translate(-50%,0)}
+.jkc{margin:10px 12px}.jkh{margin-top:8px;padding:10px;border-radius:10px;background:var(--bg2);border:1px dashed var(--warn);font-size:1.1rem;letter-spacing:1px}
 #printRoot{display:none}
 #verBar{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:98;background:var(--ok);color:#06281c;font-weight:800;text-align:center;padding:14px;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.5);cursor:pointer}
 body.printing #verBar{display:none}
@@ -543,7 +548,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-11-30-03h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
+const APP_V = "2026-11-30-04h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
 function appVersionCheck(p) {
   if (!p || !p.app || p.app === APP_V || S.appWarned) return;
   const r = S.sess && S.sess.role;
@@ -660,6 +665,7 @@ function onData() {
   else if (r === "anim") updAnim();
   sonoSync();
   scrSoundBanner();
+  jkBanner();
   appVersionCheck(S.pub);
 }
 
@@ -713,7 +719,7 @@ async function pickRole(r) {
 function buildTeam(app) {
   S.built = "team"; S.formM = null; S.formKey = null; S.lastSig = "";
   app.innerHTML = '<div class="top"><div class="tt"><b id="tName">Mon équipe</b><small id="tMem"></small></div><div class="row" style="margin:0;flex-wrap:nowrap"><button class="btn ghost sm upd">🔄</button><button class="btn ghost sm" id="out">Quitter</button></div></div>' +
-    '<div class="wrap" style="padding:0"><div id="tBan" class="banner"><b>Connexion…</b></div><div id="tPhoto"></div><div id="tForm"></div><div id="tSave" class="muted small center"></div><div id="tRes"></div></div>';
+    '<div class="wrap" style="padding:0"><div id="tBan" class="banner"><b>Connexion…</b></div><div id="tPhoto"></div><div id="tJk"></div><div id="tForm"></div><div id="tSave" class="muted small center"></div><div id="tRes"></div></div>';
   $("#out").onclick = async () => { if (await confirmBox("Quitter l'équipe sur ce téléphone ?", "Quitter")) logout(); };
   S.tick = tickTeam;
   if (S.data && S.data.team) updTeam();
@@ -721,6 +727,7 @@ function buildTeam(app) {
 function updTeam() {
   const d = S.data; if (!d || !d.team) return;
   const p = d.pub;
+  teamJokers(d);
   $("#tName").textContent = "Équipe " + d.team.id + " – " + d.team.name;
   $("#tMem").textContent = d.team.members.join(", ");
   const me = phTeam(p, d.team.id) || {}, phSig = p.status + ":" + (me.ph || 0);
@@ -916,7 +923,7 @@ function renderDJ(app) {
     $("#djPlay").onclick = async () => {
       const s = d.songs[p.k];
       if (p.started && phase().ph !== "done") { if (!(await confirmBox("L'extrait est déjà en cours. Relancer la musique et le chrono ?", "Relancer"))) return; }
-      if (!scrOn()) { sonoLocal(); pvGo(s, p.extractSec); }
+      if (!scrOn()) { sonoLocal(); pvGo(s, p.extractSec, false, curFx()); }
       act("play")();
     };
     $("#djNext").onclick = () => { pvStop(); act("next")(); }; $("#djPrev").onclick = () => { pvStop(); act("prev")(); };
@@ -1008,11 +1015,33 @@ function pvFetchBlob(url) {
   return ent.p;
 }
 async function pvPrefetch(s) { if (!s) return; const it = await pvResolve(s); if (it && it.url) pvFetchBlob(it.url); }
-function pvPlay(it, sec, retry, off) {
+// ⏪ Version à l'envers d'un extrait (calculée une fois, gardée en mémoire)
+PV.rev = {};
+async function pvRev(url) {
+  if (PV.rev[url]) return PV.rev[url];
+  try {
+    const src = pvBlobGet(url) || url, buf = await (await fetch(src)).arrayBuffer();
+    const AC = window.AudioContext || window.webkitAudioContext, ac = new AC();
+    const ab = await new Promise((ok, ko) => { const r = ac.decodeAudioData(buf, ok, ko); if (r && r.then) r.then(ok, ko); });
+    const ch = ab.numberOfChannels, n = ab.length, sr = ab.sampleRate, data = new DataView(new ArrayBuffer(44 + n * ch * 2));
+    const W = (o, s2) => { for (let i = 0; i < s2.length; i++) data.setUint8(o + i, s2.charCodeAt(i)); };
+    W(0, "RIFF"); data.setUint32(4, 36 + n * ch * 2, true); W(8, "WAVEfmt "); data.setUint32(16, 16, true); data.setUint16(20, 1, true); data.setUint16(22, ch, true);
+    data.setUint32(24, sr, true); data.setUint32(28, sr * ch * 2, true); data.setUint16(32, ch * 2, true); data.setUint16(34, 16, true); W(36, "data"); data.setUint32(40, n * ch * 2, true);
+    const chans = [...Array(ch)].map((_, c) => ab.getChannelData(c));
+    for (let i = 0; i < n; i++) for (let c = 0; c < ch; c++) { const v = Math.max(-1, Math.min(1, chans[c][n - 1 - i])); data.setInt16(44 + (i * ch + c) * 2, v * 32767, true); }
+    try { ac.close(); } catch (e) {}
+    return (PV.rev[url] = URL.createObjectURL(new Blob([data], { type: "audio/wav" })));
+  } catch (e) { return null; }
+}
+function pvPlay(it, sec, retry, off, fx) {
+  if (fx === "rev" && !PV.rev[it.url]) { pvStop(); PV.playing = true; pvRev(it.url).then((u) => { if (PV.playing) pvPlay(it, sec, retry, off, u ? "rev" : ""); }); return; }
   pvStop();
   const a = pvAudio();
   off = Math.max(0, Number(off) || 0);
-  const local = pvBlobGet(it.url) || it.url; // version téléchargée si elle est prête
+  const local = fx === "rev" ? PV.rev[it.url] : pvBlobGet(it.url) || it.url; // version téléchargée si elle est prête
+  const rate = fx === "fast" ? 1.6 : 1;
+  try { a.preservesPitch = rate === 1; a.webkitPreservesPitch = rate === 1; a.mozPreservesPitch = rate === 1; } catch (e) {}
+  a.playbackRate = rate; a.defaultPlaybackRate = rate;
   if (a.src !== local) a.src = local;
   // début de l'extrait : on se place au bon endroit dès que le fichier est prêt
   const seek = () => { try { if (Math.abs(a.currentTime - off) > 0.4) a.currentTime = off; } catch (e) {} };
@@ -1027,7 +1056,7 @@ function pvPlay(it, sec, retry, off) {
     const name = (e && e.name) || "erreur";
     if (name === "NotAllowedError") { PV.unlocked = false; toast("Le téléphone a bloqué le son : touchez à nouveau le bouton vert. Vérifiez aussi le volume.", 4500); return; }
     // lien périmé ou illisible : on va chercher un lien neuf, une seule fois
-    if (retry) { toast("Nouvel essai de l'extrait…", 1500); retry().then((it2) => { if (it2) pvPlay(it2, sec > 0 ? Math.max(3, sec - (Date.now() - t0) / 1000) : 0, null, off); else toast("Extrait illisible : utilisez « Autres sources (secours) »", 4000); }); }
+    if (retry) { toast("Nouvel essai de l'extrait…", 1500); retry().then((it2) => { if (it2) pvPlay(it2, sec > 0 ? Math.max(3, sec - (Date.now() - t0) / 1000) : 0, null, off, fx); else toast("Extrait illisible : utilisez « Autres sources (secours) »", 4000); }); }
     else toast("Extrait illisible (" + name + ") : utilisez « Autres sources (secours) »", 4000);
   };
   a.onerror = () => { if (local !== it.url) { delete PVB.map[it.url]; a.src = it.url; a.play().catch(fail); return; } fail({ name: "MediaError" }); };
@@ -1046,15 +1075,16 @@ function pvUI() {
   $$("[data-pp]").forEach((b) => (b.textContent = PV.playing && b.dataset.url === PV.url ? "⏹" : "▶"));
 }
 // Joue l'extrait du morceau en cours (appelé directement dans le clic, pour que le téléphone accepte le son)
-async function pvGo(s, sec, force) {
+async function pvGo(s, sec, force, fx) {
   if (SFX.bgOn) bgSet(false);
   if (!audioOn() && !force) return;
-  const off = Number(s.o) || 0; if (s.d && sec > 0) sec = s.d;
+  const off = Number(s.o) || 0; if (s.d && sec > 0 && fx !== "flash") sec = s.d;
+  if (fx === "flash") sec = 1;
   const retry = () => { delete PV.cache[pvKey(s)]; return pvResolve(s); };
   const c = pvCached(s);
-  if (c && c.it) return pvPlay(c.it, sec, retry, off);
+  if (c && c.it) return pvPlay(c.it, sec, retry, off, fx);
   const it = await pvResolve(s);
-  if (it) pvPlay(it, sec, retry, off); else toast("Extrait introuvable pour ce morceau : lancez-le depuis Apple Music / YouTube", 4000);
+  if (it) pvPlay(it, sec, retry, off, fx); else toast("Extrait introuvable pour ce morceau : lancez-le depuis Apple Music / YouTube", 4000);
 }
 function audioToggle(id) {
   return '<label class="row small" style="margin:6px 0"><input type="checkbox" id="' + id + '" style="width:auto"' + (audioOn() ? " checked" : "") + "><span style='flex:1'>🔊 L'appli joue la musique (extrait de 30 s, sur ce téléphone)</span></label>";
@@ -1209,7 +1239,7 @@ function sonoSync() {
   if (el > p.extractSec - 1) return; // trop tard, l'extrait est déjà fini
   const late = Math.max(0, el);
   PV.byGame = true;
-  pvGo(Object.assign({}, s, { o: (Number(s.o) || 0) + late, d: Math.max(2, p.extractSec - late) }), p.extractSec - late, true);
+  pvGo(Object.assign({}, s, { o: (Number(s.o) || 0) + late, d: Math.max(curFx() === "flash" ? 1 : 2, p.extractSec - late) }), p.extractSec - late, true, curFx());
 }
 // 📺 L'écran géant joue lui-même les extraits (le titre ne lui est jamais envoyé : le serveur fournit directement le son)
 function scrSync(p) {
@@ -1228,7 +1258,46 @@ function scrSync(p) {
   const late = Math.max(0, el), o = ((p.snd && p.snd.o) || 0) + late;
   if (SFX.bgOn) bgSet(false);
   const url = scrUrl(p, p.k);
-  pvPlay({ url }, Math.max(2, p.extractSec - late), () => { delete PVB.map[url]; return Promise.resolve({ url }); }, o);
+  pvPlay({ url }, Math.max(curFx() === "flash" ? 1 : 2, p.extractSec - late), () => { delete PVB.map[url]; return Promise.resolve({ url }); }, o, curFx());
+}
+// 🃏 Jokers sur le téléphone de l'équipe
+function teamJokers(d) {
+  const el = $("#tJk"); if (!el) return;
+  const p = d.pub, J = d.jk || {}, open = p.status === "running" && p.manches[p.m] && p.manches[p.m].state === "open";
+  const sig = JSON.stringify([p.jokers, open, p.m, p.k, J, d.hint]);
+  if (el._s === sig) return; el._s = sig;
+  if (!p.jokers || p.status !== "running") { el.innerHTML = ""; return; }
+  el.innerHTML = '<div class="card jkc"><b>🃏 Vos jokers</b> <span class="muted small">(une seule fois chacun)</span><div class="row">' +
+    '<button class="btn sm ' + (J.x2 != null ? "ghost" : "warn") + '" id="jkX2"' + (J.x2 != null || !open ? " disabled" : "") + ">" + (J.x2 != null ? "✓ ×2 joué (manche " + (J.x2 + 1) + ")" : "×2 sur cette manche") + "</button>" +
+    '<button class="btn sm ' + (J.hint ? "ghost" : "alt") + '" id="jkHint"' + (J.hint || !open ? " disabled" : "") + ">" + (J.hint ? "✓ Indice utilisé" : "💡 Indice pour ce morceau") + "</button></div>" +
+    (d.hint ? '<div class="jkh">💡 ' + (d.hint.a ? "Titre : <b>" + esc(d.hint.t) + "</b><br>Artiste : <b>" + esc(d.hint.a) + "</b>" : "<b>" + esc(d.hint.t) + "</b>") + "</div>" : "") + "</div>";
+  const use = async (type, txt) => { if (!(await confirmBox(txt, "Oui, jouer le joker"))) return; try { await api("/team/joker", { method: "POST", body: { type } }); toast("🃏 Joker joué !"); pollNow(); } catch (e) { toast(e.message, 3500); } };
+  const x = $("#jkX2", el); if (x) x.onclick = () => use("x2", "Jouer le joker <b>×2</b> sur la manche " + (p.m + 1) + " ?<br>Tous vos points de cette manche compteront double. Une seule fois dans la partie !");
+  const hn = $("#jkHint", el); if (hn) hn.onclick = () => use("hint", "Utiliser votre <b>indice</b> pour le morceau " + (p.k + 1) + " ?<br>Vous verrez la première lettre de chaque mot. Une seule fois dans la partie !");
+}
+// 📊 Bilan de fin de soirée (écran géant)
+function statsHtml(st) {
+  const card = (ic, t, v, sub) => '<div class="stc"><div class="sti">' + ic + '</div><div class="stt">' + t + '</div><div class="stv">' + v + "</div>" + (sub ? '<div class="sts">' + sub + "</div>" : "") + "</div>";
+  let c = "";
+  if (st.fastest) c += card("⚡", "Les plus rapides", esc(st.fastest.team), plural(st.fastest.n, "morceau trouvé", "morceaux trouvés") + " en premier");
+  if (st.best) c += card("🔥", "La plus belle manche", esc(st.best.team), plural(st.best.pts, "point") + " sur « " + esc(st.best.manche) + " »");
+  if (st.easy) c += card("🎯", "Le morceau que tout le monde connaît", esc(st.easy.t), esc(st.easy.a) + " · trouvé par " + st.easy.found + "/" + st.easy.of);
+  if (st.nobody && st.nobody.length) c += card("🤯", "Personne n'a trouvé", st.nobody.map((x) => esc(x.t)).join("<br>"), st.nobody.map((x) => esc(x.a)).join(" · "));
+  if (st.typos) c += card("⌨️", "Champions des fautes de frappe", esc(st.typos.team), plural(st.typos.n, "réponse acceptée", "réponses acceptées") + " malgré l'orthographe 😅");
+  c += card("🎵", "La soirée en chiffres", st.songs + " morceaux", st.answers + " réponses tapées");
+  return '<div class="stats"><div class="big">📊 Le bilan de la soirée</div><div class="stg">' + c + "</div></div>";
+}
+// 🃏 Annonce d'un joker (écran géant + animateur)
+function jkBanner() {
+  const p = S.pub, r = S.sess && S.sess.role; if (!p) return;
+  const f = p.jkFeed; if (!f || f.at === S.jkSeen) return;
+  S.jkSeen = f.at;
+  const txt = "🃏 " + f.team + (f.type === "x2" ? " joue son joker ×2 sur cette manche !" : " utilise son joker indice 💡");
+  if (r === "screen") {
+    let b = $("#jkBan"); if (!b) { b = document.createElement("div"); b.id = "jkBan"; document.body.appendChild(b); }
+    b.textContent = txt; b.className = "show"; clearTimeout(S.jkT); S.jkT = setTimeout(() => (b.className = ""), 6000);
+    if (sonoOn() || scrSono()) sfxPlay && sfxPlay("whoosh");
+  } else if (r === "anim") toast(txt, 4000);
 }
 // Écran géant : on tente d'activer le son tout seul (appli TV : OK) ; sinon un bandeau demande un clic
 function scrSoundBanner() {
@@ -1894,12 +1963,13 @@ function teamsScreenHtml(p) {
 function renderScreen(app) {
   const p = S.pub;
   if (!p) { if (S.built !== "screen") { app.innerHTML = '<div class="pad center muted">Connexion…</div>'; S.built = "screen"; } return; }
-  const sig = JSON.stringify([p.name, p.status, p.m, p.k, p.started, p.teams.map((t) => t.name), p.manches.map((m) => [m.state, m.title, m.mult, m.n]), p.ranking, p.rankAt, p.reveal, p.showRules, p.showTeams, p.showQr, p.teams.map((t) => t.joined && t.named), p.teams.map((t) => t.members.length), p.scoring, p.extractSec, p.answerSec, p.tbShow, p.finView, p.podStep, p.podbg, p.showPhoto, p.teams.map((t) => t.ph)]);
+  const sig = JSON.stringify([p.name, p.status, p.m, p.k, p.started, p.teams.map((t) => t.name), p.manches.map((m) => [m.state, m.title, m.mult, m.n]), p.ranking, p.rankAt, p.reveal, p.showRules, p.showTeams, p.showQr, p.teams.map((t) => t.joined && t.named), p.teams.map((t) => t.members.length), p.scoring, p.extractSec, p.answerSec, p.tbShow, p.finView, p.podStep, p.podbg, p.showPhoto, p.teams.map((t) => t.ph), p.stats]);
   if (S.podCtl && p.podLand && p.podLand === S.podCtl.step) { S.podCtl.ctl.land(); S.podCtl = null; }
   if (S.intro && p.landed && p.landed === S.intro.key) { S.intro.ctl.land(); S.intro = null; } // « Dans le classement ! » touché par l'animateur // « Sur le podium ! » touché par l'animateur
   if (S.built === "screen" && S.lastSig === sig) return;
   S.built = "screen"; S.lastSig = sig;
   let h = '<div class="scr"><div class="appv">v ' + APP_V + '</div><div class="nm">🎵 ' + esc(p.name) + "</div>";
+  if (p.stats) { app.innerHTML = h + statsHtml(p.stats) + "</div>"; return; }
   if (p.showPhoto && phTeam(p, p.showPhoto) && phTeam(p, p.showPhoto).ph) {
     const t = phTeam(p, p.showPhoto);
     // plein écran total : la photo prend toute la hauteur, le fond reprend la même photo floutée
@@ -2348,6 +2418,8 @@ function rulesHtml(p, screen) {
       "<br>👉 Une réponse trop vague (« Le Roi » pour « Le Roi Lion ») : c'est l'animateur qui tranche.</li>";
   }
   h += "<li><b>Orthographe</b> : les fautes de frappe sont tolérées (« Aladin » pour « Aladdin », c'est bon). En cas de doute, c'est l'animateur qui tranche.</li>";
+  if (p.speed) h += "<li><b>⚡ Bonus de rapidité</b> : pour chaque morceau, l'équipe qui a trouvé le titre la première gagne <b>1 point de plus</b>. Tapez vite !</li>";
+  if (p.jokers) h += "<li><b>🃏 Jokers</b> : chaque équipe a deux jokers, utilisables une seule fois : <b>×2</b> (tous les points d'une manche comptent double, à jouer pendant la manche) et <b>💡 indice</b> (la première lettre de chaque mot du morceau en cours).</li>";
   h += "<li><b>Fair-play</b> : pas de Shazam ni de recherche internet, le téléphone sert uniquement à répondre.</li>";
   h += "<li><b>Suspense</b> : le classement reste secret jusqu'au podium final ! En cas d'égalité, un morceau de départage désignera les gagnants.</li>";
   h += "</ol>" + (M.length ? '<p style="font-size:1.15em"><b>Prêts ? On commence par la manche 1 : ' + esc(M[0].title) + " ! 🎶</b></p>" : "") + "</div>";
@@ -2776,6 +2848,7 @@ function regieHtml(R, g, rv, T) {
   h += '<div class="rgh">③ Les vainqueurs</div>' + (podDone || g.finView === "poster" ? "" : '<p class="small muted">Après le podium (ou quand vous voulez).</p>') +
     '<button class="btn big rankbtn' + (g.finView === "poster" ? " ok" : "") + '" id="fvPost">🖼 Grande affiche des vainqueurs' + (g.finView === "poster" ? " ✓" : "") + "</button>" +
     '<button class="btn ok" id="fvA4" style="width:100%;margin-top:8px">🖨📱 Affiche à imprimer / image à envoyer</button>' +
+    '<button class="btn alt" id="fvStats" style="width:100%;margin-top:8px">' + (S.pub && S.pub.stats ? "✓ 📊 Bilan affiché – le masquer" : "📊 Bilan de la soirée sur l'écran géant") + "</button>" +
     '<div class="row" style="justify-content:center;margin-top:8px">' + (g.finView ? '<button class="btn ghost sm" id="fvOff">↩ Classement complet à l\'écran</button>' : "") + '<button class="btn ghost sm" id="rgAll">Tout dévoiler d\'un coup</button><button class="btn ghost sm" id="rg0">↺ Recommencer le final</button></div></div>';
   return h;
 }
@@ -2806,6 +2879,7 @@ function bindRegie(R, g, rv, T, ties) {
     }
     await gameAct("finView", { v: "podium" }); if (sfxAuto()) sfxFire("whoosh"); };
   if ($("#fvPost")) $("#fvPost").onclick = () => { gameAct("finView", { v: "poster" }); fan(); };
+  if ($("#fvStats")) $("#fvStats").onclick = () => gameAct("showStats", { show: !(S.pub && S.pub.stats) });
   if ($("#fvOff")) $("#fvOff").onclick = () => gameAct("finView", { v: null });
   if ($("#fvA4")) $("#fvA4").onclick = () => posterBox(g.runId || 1);
   if ($("#rgAll")) $("#rgAll").onclick = async () => { if (ties.some((t) => t.place === 1)) return toast("⚖️ Égalité pour la 1re place : faites d'abord le départage", 4000); if (await confirmBox("Tout dévoiler d'un coup, sans les annonces une par une ?", "Tout dévoiler")) { await gameAct("finView", { v: null }); gameAct("reveal", { n: T }); } };
@@ -3256,6 +3330,9 @@ function lvPick(songs, n, exclude, lvl) {
   if (got.length < n && lvl) { const ex = new Set(exclude); got.forEach((x) => ex.add(sKey(x))); got = got.concat(pickFrom(songs, n - got.length, ex)); }
   return lvl ? lvApply(got, lvl) : got.map((x) => { const y = Object.assign({}, x); delete y.lv; return y; });
 }
+const FX = [["", "Aucun"], ["rev", "⏪ À l'envers"], ["fast", "⏩ Accéléré"], ["flash", "⚡ Flash 1 seconde"]];
+const fxChip = (f) => (f ? ' <span class="chip">' + (FX.find((x) => x[0] === f) || ["", ""])[1] + "</span>" : "");
+const curFx = () => { const p = S.pub; return p && p.status === "running" && p.manches[p.m] ? p.manches[p.m].fx || "" : ""; };
 const lvChip = (l) => (l ? ' <span class="chip lv' + l + '">' + LV[l][0] + " " + LV[l][1] + "</span>" : "");
 S.dzCache = {};
 async function dzTracks(id) {
@@ -3479,13 +3556,14 @@ function tabManches(v) {
       return;
     }
     if (!S.mOpen.has(m)) {
-      h += '<div class="mcard fold" data-m="' + i + '"><div class="mrow"><span class="grip keep" data-grip="' + i + '" title="Glisser pour déplacer">☰</span><div class="mtx keep" data-a="tog"><b>' + (i + 1) + " · " + esc(m.title || "Manche " + (i + 1)) + (m.mult > 1 ? ' <span class="chip warn">×' + m.mult + "</span>" : "") + lvChip(m.lvl) + '</b><span class="muted small">' + esc(sty) + " · " + plural(m.songs.length, "morceau", "morceaux") + '</span></div><button class="btn ghost sm keep" data-a="tog" aria-label="Ouvrir">▾</button></div></div>';
+      h += '<div class="mcard fold" data-m="' + i + '"><div class="mrow"><span class="grip keep" data-grip="' + i + '" title="Glisser pour déplacer">☰</span><div class="mtx keep" data-a="tog"><b>' + (i + 1) + " · " + esc(m.title || "Manche " + (i + 1)) + (m.mult > 1 ? ' <span class="chip warn">×' + m.mult + "</span>" : "") + lvChip(m.lvl) + fxChip(m.fx) + '</b><span class="muted small">' + esc(sty) + " · " + plural(m.songs.length, "morceau", "morceaux") + '</span></div><button class="btn ghost sm keep" data-a="tog" aria-label="Ouvrir">▾</button></div></div>';
       return;
     }
     h += '<div class="mcard open" data-m="' + i + '"><div class="mh"><div class="row" style="margin:0;flex-wrap:nowrap"><span class="grip keep" data-grip="' + i + '" title="Glisser pour déplacer">☰</span><b>Manche ' + (i + 1) + '</b></div><div class="row" style="margin:0"><button class="btn ghost sm keep" data-a="msave" title="Garder dans Mes manches">⭐</button><button class="btn ghost sm" data-a="up"' + (i === 0 ? " disabled" : "") + '>↑</button><button class="btn ghost sm" data-a="down"' + (i === M.length - 1 ? " disabled" : "") + '>↓</button><button class="btn ghost sm" data-a="delm">🗑</button><button class="btn ghost sm keep" data-a="tog" aria-label="Replier">▴</button></div></div>' +
       '<input class="mt" value="' + esc(m.title) + '" placeholder="Titre de la manche" maxlength="60" style="margin-top:6px">' +
       '<div class="row"><select class="msty grow" style="flex:2">' + thOpts(m) + '</select><select class="mmul" style="flex:1">' + [1, 2, 3].map((x) => '<option value="' + x + '"' + (Number(m.mult) === x ? " selected" : "") + ">Points ×" + x + "</option>").join("") + "</select></div>" +
       '<div class="row"><span class="muted small">🎚 Niveau :</span><select class="mlvl" style="flex:1">' + LV.map((l, k) => '<option value="' + k + '"' + ((m.lvl || 0) === k ? " selected" : "") + ">" + (l[0] ? l[0] + " " : "") + l[1] + "</option>").join("") + "</select></div>" +
+      '<div class="row"><span class="muted small">🎛 Effet :</span><select class="mfx" style="flex:1">' + FX.map(([k, l]) => '<option value="' + k + '"' + ((m.fx || "") === k ? " selected" : "") + ">" + l + "</option>").join("") + "</select></div>" +
       '<div class="row"><span class="muted small">🎶 Ambiance correction :</span><select class="mamb" style="flex:1">' + tubeOpts(m.amb) + "</select></div>" +
       '<div class="row"><span class="muted small">On devine :</span><select class="ml2" style="flex:1">' + [["Artiste", "le titre + l\'artiste"], ["Film ou dessin animé", "🎬 le film / dessin animé seulement"], ["Jeu vidéo", "🎮 le jeu vidéo seulement"], ["Série ou émission", "📺 la série / l\'émission seulement"]].map(([k, l]) => '<option value="' + k + '"' + ((m.label2 || "Artiste") === k ? " selected" : "") + ">" + l + "</option>").join("") + "</select></div>" +
       (m.songs.length ? m.songs.map((s, j) => songCard(s, j, m)).join("") : '<p class="muted small" style="padding:8px 0">Aucun morceau : « 🎲 Tirer au sort » ou « + Morceau vide ».</p>') +
@@ -3564,6 +3642,7 @@ function tabManches(v) {
     }
     if (cl.contains("msty")) { const od = m.dz; m.theme = e.target.value; delete m.dz; const th = themeById(m.theme); if (th) { m.label2 = th.label2; if (!m.title || LIB.themes.some((t) => t.title === m.title) || /^Nouvelle manche/.test(m.title) || (od && m.title === od.slice(0, 60))) m.title = th.title; } saveDraft(); tabManches(v); }
     else if (cl.contains("mmul")) { m.mult = Number(e.target.value); saveDraft(); }
+    else if (cl.contains("mfx")) { m.fx = e.target.value || undefined; saveDraft(true); tabManches(v); toast(m.fx ? "🎛 Effet : " + FX.find((x) => x[0] === m.fx)[1] + " (▶ pour écouter)" : "Effet retiré"); }
     else if (cl.contains("mlvl")) {
       const L = Number(e.target.value); m.lvl = L;
       const redraw = hasSource(m) && (await confirmBox("Niveau <b>" + (LV[L][0] ? LV[L][0] + " " : "") + LV[L][1] + "</b> : " + LVDESC[L] + ".<br><br>Tirer au sort de nouveaux morceaux adaptés à ce niveau ?", "🎲 Tirer au sort", false, "Garder mes morceaux"));
@@ -3595,7 +3674,7 @@ function tabManches(v) {
       const was = b.textContent === "⏸"; pvStop(); $$(".srow2 .pl", v).forEach((x) => { x.textContent = "▶"; x.classList.remove("on"); });
       if (was) return;
       b.textContent = "⏸"; b.classList.add("on");
-      await pvGo(s, s.d || 20, true);
+      await pvGo(s, s.d || 20, true, m.fx || "");
       const stopWatch = setInterval(() => { if (!PV.playing) { b.textContent = "▶"; b.classList.remove("on"); clearInterval(stopWatch); } }, 300);
       return;
     }
@@ -3886,6 +3965,7 @@ function tabReglages(v) {
     '<div class="card keep"><h3>Codes d\'accès</h3><div class="row"><span class="grow">Code animateur : <b>' + esc(st.codes.anim) + '</b></span><button class="btn ghost sm" id="rCA">Changer</button></div>' +
     '<div class="row"><span class="grow">Code DJ : <b>' + (st.codes.dj ? esc(st.codes.dj) : '<span style="color:var(--ko)">non défini</span>') + '</b></span><button class="btn ghost sm" id="rCD">' + (st.codes.dj ? "Changer" : "Définir") + "</button></div></div>" +
     '<div class="card keep" id="sndCard"><h3>🔈 Son</h3><label class="row"><input type="checkbox" id="rSS" style="width:auto"' + (st.soundScreen ? " checked" : "") + '><span style="flex:1">📺 <b>Le son sort de l\'écran géant</b> (extraits, bruitages, ambiance) : par le câble HDMI du dongle TV ou de l\'ordinateur, vers le vidéoprojecteur ou la télé.</span></label><p class="muted small">Plus besoin de brancher un téléphone à la sono : tous les téléphones deviennent des télécommandes. Sinon, le son sort du téléphone coché « 📻 Les sons sortent de CE téléphone ». Sur un ordinateur ou le navigateur du vidéoprojecteur, cliquez une fois sur l\'écran géant pour autoriser le son (l\'appli TV n\'en a pas besoin).</p></div>' +
+    '<div class="card keep"><h3>🎲 Options de jeu</h3><label class="row"><input type="checkbox" id="rSpd" style="width:auto"' + (st.speed ? " checked" : "") + '><span style="flex:1">⚡ <b>Bonus de rapidité</b> : +1 point à l\'équipe qui trouve le titre en premier (pour chaque morceau)</span></label><label class="row"><input type="checkbox" id="rJk" style="width:auto"' + (st.jokers ? " checked" : "") + '><span style="flex:1">🃏 <b>Jokers</b> : chaque équipe a un joker ×2 (sur une manche) et un indice (premières lettres), une seule fois chacun</span></label><p class="muted small">Pris en compte au lancement de la partie, et expliqués dans les règles.</p></div>' +
     '<div class="card keep"><h3>Noms d\'équipe</h3><label class="row"><input type="checkbox" id="rTN" style="width:auto"' + (st.teamNames !== false ? " checked" : "") + '> Les chefs d\'équipe choisissent leur nom sur leur téléphone (avant le début de la partie)</label><p class="muted small">Sinon, les noms tirés au sort (modifiables dans Équipes) sont gardés.</p></div>' +
     '<div class="card keep"><h3>Barème et chrono</h3><div class="row"><label class="grow">Points pour le titre<input type="number" id="rPT" min="0" max="10" value="' + st.scoring.title + '"></label><label class="grow">Points pour l\'artiste<input type="number" id="rPA" min="0" max="10" value="' + st.scoring.artist + "\"></label></div>" +
     '<div class="row"><label class="grow">Durée de l\'extrait (s)<input type="number" id="rEx" min="5" max="90" value="' + st.extractSec + '"></label><label class="grow">Silence pour écrire (s)<input type="number" id="rAn" min="3" max="90" value="' + st.answerSec + '"></label></div>' +
@@ -3908,6 +3988,8 @@ function tabReglages(v) {
   num("rEx", (x) => (st.extractSec = Math.max(5, Math.min(90, x || 10))));
   num("rAn", (x) => (st.answerSec = Math.max(3, Math.min(90, x || 15))));
   $("#rTN").onchange = (e) => { st.teamNames = e.target.checked; partialSave({ teamNames: st.teamNames }); };
+  $("#rSpd").onchange = (e) => { st.speed = e.target.checked; partialSave({ speed: st.speed }); };
+  $("#rJk").onchange = (e) => { st.jokers = e.target.checked; partialSave({ jokers: st.jokers }); };
   $("#rSS").onchange = (e) => { st.soundScreen = e.target.checked; partialSave({ soundScreen: st.soundScreen }); toast(st.soundScreen ? "📺 Le son sortira de l'écran géant" : "📻 Le son sortira du téléphone de la sono"); };
   const setCode = async (kind) => {
     const c = await ask(kind === "anim" ? "Nouveau code animateur" : "Code du DJ", { numeric: true, type: "tel", help: "3 à 12 caractères (4 chiffres conseillés). Notez-le bien !" });
