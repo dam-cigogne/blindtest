@@ -11,7 +11,7 @@ const json = (o, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-const APP_V = "2026-11-30-13h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
+const APP_V = "2026-11-30-14h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
 const defaultSetup = () => ({
   name: "Blind test",
   codes: { anim: null, dj: null },
@@ -542,7 +542,7 @@ export class Soiree extends DurableObject {
       if (J.hint && J.hint === this.game.m + ":" + this.game.k) { // indice du morceau en cours seulement
         const mm = this.setup.manches[this.game.m], sg = mm && mm.songs[this.game.k];
         const mask = (x) => String(x || "").split(/\s+/).filter(Boolean).map((w) => [w.charAt(0).toUpperCase()].concat(Array(Math.max(0, w.length - 1)).fill("_")).join(" ")).join("   ");
-        if (sg) hint = isOne(mm) ? { t: mask(sg.a) } : { t: mask(sg.t), a: mask(sg.a) };
+        if (sg) hint = Object.assign(isOne(mm) ? { t: mask(sg.a) } : { t: mask(sg.t), a: mask(sg.a) }, { m: this.game.m, k: this.game.k });
       }
       return json({
         pub: this.pub(),

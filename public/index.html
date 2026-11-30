@@ -285,7 +285,7 @@ ol.pl{padding-left:22px;margin:6px 0}ol.pl li{margin:5px 0}ol.pl li.done{opacity
 .stc{background:var(--card);border:.2vw solid var(--line);border-radius:1.5vw;padding:1.4vw 1.6vw;animation:up .7s ease both}.stc:nth-child(2){animation-delay:.2s}.stc:nth-child(3){animation-delay:.4s}.stc:nth-child(4){animation-delay:.6s}.stc:nth-child(5){animation-delay:.8s}.stc:nth-child(6){animation-delay:1s}
 .sti{font-size:3.4vw}.stt{font-size:1.5vw;color:var(--mu);font-weight:700}.stv{font-size:2.3vw;font-weight:900;margin:.4vw 0}.sts{font-size:1.4vw;color:var(--mu)}
 #jkBan{position:fixed;left:50%;top:4vh;transform:translate(-50%,-30vh);z-index:90;background:linear-gradient(90deg,#ff9f1a,#ff4fa3);color:#fff;font-weight:900;font-size:3vw;padding:1.4vw 3vw;border-radius:1.5vw;box-shadow:0 1vw 3vw rgba(0,0,0,.6);transition:transform .5s cubic-bezier(.2,1.4,.4,1);white-space:nowrap}#jkBan.show{transform:translate(-50%,0)}
-.jkc{margin:10px 12px}.rdy{margin:10px 12px;border:3px solid var(--ok,#2ecc71)}.rdy.ok{border-style:dashed}.rdyb{width:100%;min-height:110px;font-size:1.9rem;font-weight:900;border-radius:20px;animation:jkpulse 1.4s infinite}
+.jkc{margin:10px 12px}.ahint{display:flex;flex-wrap:wrap;gap:4px 14px;padding:8px 10px;margin-bottom:6px;border-radius:10px;background:#2a1f00;border:2px dashed #ffd23f;color:#ffe9a0;font-size:1.15rem;letter-spacing:1px}.rdy{margin:10px 12px;border:3px solid var(--ok,#2ecc71)}.rdy.ok{border-style:dashed}.rdyb{width:100%;min-height:110px;font-size:1.9rem;font-weight:900;border-radius:20px;animation:jkpulse 1.4s infinite}
 .rdyA{margin:10px 0;border:2px solid var(--line)}.rdyA.all{border-color:#2ecc71;background:rgba(46,204,113,.12)}.rdyl{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 #tJk .jkbar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:rgba(20,16,48,.96);border-top:2px solid var(--line);padding:8px 10px calc(8px + env(safe-area-inset-bottom));display:flex;gap:8px;align-items:center;box-shadow:0 -6px 20px rgba(0,0,0,.4)}
 #tJk .jkbar .btn{flex:1;min-height:48px;font-size:1rem;padding:6px 8px}#tJk .jkbar .lbl{font-weight:800;font-size:.9rem;white-space:nowrap}
@@ -558,7 +558,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-11-30-13h";
+const APP_V = "2026-11-30-14h";
 // 🔍 Pas de zoom involontaire (pincement à deux doigts, double toucher, champ de saisie) ; si l'écran est quand même zoomé, il revient à la normale
 (function () {
   ["gesturestart", "gesturechange"].forEach((ev) => document.addEventListener(ev, (e) => e.preventDefault(), { passive: false }));
@@ -867,7 +867,7 @@ function buildTeam(app) {
 function updTeam() {
   const d = S.data; if (!d || !d.team) return;
   const p = d.pub;
-  teamJokers(d); teamReady(d);
+  teamJokers(d); teamReady(d); hintInRow(d);
   $("#tName").textContent = "Équipe " + d.team.id + " – " + d.team.name;
   $("#tMem").textContent = d.team.members.join(", ");
   const me = phTeam(p, d.team.id) || {}, phSig = p.status + ":" + (me.ph || 0);
@@ -1402,6 +1402,21 @@ function scrSync(p) {
   pvPlay({ url }, Math.max(curFx() === "flash" ? 1 : 2, p.extractSec - late), () => { delete PVB.map[url]; return Promise.resolve({ url }); }, o, curFx());
 }
 // 🃏 Jokers sur le téléphone de l'équipe
+/* 💡 L'indice s'affiche directement dans la case du morceau en cours (pas besoin de remonter) */
+function hintInRow(d) {
+  $$(".arow .ahint").forEach((x) => { const r = x.closest(".arow"); if (!d.hint || Number(r.dataset.i) !== d.hint.k) { x.remove(); $$("input", r).forEach((i) => { if (i.dataset.ph0) { i.placeholder = i.dataset.ph0; delete i.dataset.ph0; } }); } });
+  if (!d.hint || d.pub.m !== d.hint.m) return;
+  const row = $('.arow[data-i="' + d.hint.k + '"]'); if (!row || $(".ahint", row)) return;
+  const h = d.hint, box = $(".ains", row) || row;
+  const div = document.createElement("div"); div.className = "ahint";
+  div.innerHTML = "💡 " + (h.a ? "<span>Titre : <b>" + esc(h.t) + "</b></span><span>" + esc(((d.pub.manches[d.pub.m] || {}).label2) || "Artiste") + " : <b>" + esc(h.a) + "</b></span>" : "<b>" + esc(h.t) + "</b>");
+  box.insertBefore(div, box.firstChild);
+  const ins = $$("input", row), ph = h.a ? [h.t, h.a] : [h.t];
+  ins.forEach((i, j) => { if (ph[j]) { i.dataset.ph0 = i.placeholder; i.placeholder = "💡 " + ph[j].replace(/ /g, ""); } });
+  const key = h.m + ":" + h.k; if (S.hintGo === key) return; S.hintGo = key;
+  row.scrollIntoView({ block: "center", behavior: "smooth" });
+  if (ins[0] && !ins[0].value) ins[0].focus({ preventScroll: true });
+}
 /* ✋ « On est prêts ! » : gros bouton au début de chaque manche, l'animateur voit qui est prêt */
 function teamReady(d) {
   const el = $("#tReady"); if (!el) return;
@@ -1438,7 +1453,7 @@ function teamJokers(d) {
   el.innerHTML = '<div class="jkpad"></div><div class="jkbar"><span class="lbl">🃏 Jokers</span>' +
     '<button class="btn ' + (J.x2 != null ? "ghost" : x2ok ? "warn jkgo" : "ghost") + '" id="jkX2"' + (!x2ok ? " disabled" : "") + ">" + (J.x2 != null ? "✓ ×2 joué<br><small>manche " + (J.x2 + 1) + "</small>" : x2ok ? "×2 sur cette manche" : x2late ? "×2<br><small>à la prochaine manche</small>" : "×2<br><small>au début d'une manche</small>") + "</button>" +
     '<button class="btn ' + (J.hint ? "ghost" : "alt") + '" id="jkHint"' + (J.hint || !open ? " disabled" : "") + ">" + (J.hint ? "✓ Indice utilisé" : "💡 Indice") + "</button></div>" +
-    (d.hint ? '<div class="jkh">💡 ' + (d.hint.a ? "Titre : <b>" + esc(d.hint.t) + "</b><br>Artiste : <b>" + esc(d.hint.a) + "</b>" : "<b>" + esc(d.hint.t) + "</b>") + "</div>" : "");
+    "";
   // au début de chaque manche : on propose le ×2 une fois (on peut dire non)
   const askK = "bt_jkask_" + p.m + "_" + (p.manches[p.m] && p.manches[p.m].title);
   if (x2ok && !S.jkAsked) S.jkAsked = {};
