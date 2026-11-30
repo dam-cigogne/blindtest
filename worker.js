@@ -11,7 +11,7 @@ const json = (o, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-const APP_V = "2026-11-30-12h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
+const APP_V = "2026-11-30-13h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
 const defaultSetup = () => ({
   name: "Blind test",
   codes: { anim: null, dj: null },
@@ -428,6 +428,9 @@ export class Soiree extends DurableObject {
       answerSec: setup.answerSec,
       showRanking: !!game.showRanking,
       speed: game.status === "setup" ? !!setup.speed : !!game.speed, jokers: game.status === "setup" ? !!setup.jokers : !!game.jokers,
+      // ✋ « On est prêts » : ouvert au début de chaque manche, avant le 1er extrait
+      readyOpen: game.status === "running" && (game.states || [])[game.m] === "open" && game.k === 0 && !game.started,
+      ready: game.status === "running" ? Object.keys(((game.ready || {})[game.m]) || {}).map(Number) : [],
       jkFeed: game.jkFeed && Date.now() - game.jkFeed.at < 12000 ? game.jkFeed : null,
       stats: game.showStats && game.status === "finished" ? this.stats() : null,
       showRules: !!game.showRules,
@@ -609,6 +612,16 @@ export class Soiree extends DurableObject {
     }
 
     // 🃏 Jokers : ×2 sur la manche en cours, ou un indice (premières lettres) pour le morceau en cours ; une seule fois chacun
+    if (path === "/team/ready" && method === "POST") {
+      if (who !== "team") return json({ error: "non autorisé" }, 401);
+      const g = this.game;
+      if (g.status !== "running" || g.states[g.m] !== "open") return json({ error: "attendez le début de la manche" }, 409);
+      g.ready = g.ready || {}; const R = (g.ready[g.m] = g.ready[g.m] || {});
+      if (body.on === false) delete R[teamId]; else R[teamId] = Date.now();
+      await this.save("game");
+      return json({ ok: true });
+    }
+
     if (path === "/team/joker" && method === "POST") {
       if (who !== "team") return json({ error: "non autorisé" }, 401);
       const g = this.game, type = body.type;

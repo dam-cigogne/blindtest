@@ -285,7 +285,8 @@ ol.pl{padding-left:22px;margin:6px 0}ol.pl li{margin:5px 0}ol.pl li.done{opacity
 .stc{background:var(--card);border:.2vw solid var(--line);border-radius:1.5vw;padding:1.4vw 1.6vw;animation:up .7s ease both}.stc:nth-child(2){animation-delay:.2s}.stc:nth-child(3){animation-delay:.4s}.stc:nth-child(4){animation-delay:.6s}.stc:nth-child(5){animation-delay:.8s}.stc:nth-child(6){animation-delay:1s}
 .sti{font-size:3.4vw}.stt{font-size:1.5vw;color:var(--mu);font-weight:700}.stv{font-size:2.3vw;font-weight:900;margin:.4vw 0}.sts{font-size:1.4vw;color:var(--mu)}
 #jkBan{position:fixed;left:50%;top:4vh;transform:translate(-50%,-30vh);z-index:90;background:linear-gradient(90deg,#ff9f1a,#ff4fa3);color:#fff;font-weight:900;font-size:3vw;padding:1.4vw 3vw;border-radius:1.5vw;box-shadow:0 1vw 3vw rgba(0,0,0,.6);transition:transform .5s cubic-bezier(.2,1.4,.4,1);white-space:nowrap}#jkBan.show{transform:translate(-50%,0)}
-.jkc{margin:10px 12px}
+.jkc{margin:10px 12px}.rdy{margin:10px 12px;border:3px solid var(--ok,#2ecc71)}.rdy.ok{border-style:dashed}.rdyb{width:100%;min-height:110px;font-size:1.9rem;font-weight:900;border-radius:20px;animation:jkpulse 1.4s infinite}
+.rdyA{margin:10px 0;border:2px solid var(--line)}.rdyA.all{border-color:#2ecc71;background:rgba(46,204,113,.12)}.rdyl{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 #tJk .jkbar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:rgba(20,16,48,.96);border-top:2px solid var(--line);padding:8px 10px calc(8px + env(safe-area-inset-bottom));display:flex;gap:8px;align-items:center;box-shadow:0 -6px 20px rgba(0,0,0,.4)}
 #tJk .jkbar .btn{flex:1;min-height:48px;font-size:1rem;padding:6px 8px}#tJk .jkbar .lbl{font-weight:800;font-size:.9rem;white-space:nowrap}
 #tJk .jkpad{height:calc(76px + env(safe-area-inset-bottom))}
@@ -557,7 +558,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-11-30-12h";
+const APP_V = "2026-11-30-13h";
 // 🔍 Pas de zoom involontaire (pincement à deux doigts, double toucher, champ de saisie) ; si l'écran est quand même zoomé, il revient à la normale
 (function () {
   ["gesturestart", "gesturechange"].forEach((ev) => document.addEventListener(ev, (e) => e.preventDefault(), { passive: false }));
@@ -802,6 +803,7 @@ function onData() {
   sonoSync();
   scrSoundBanner();
   jkBanner();
+  if (r === "anim") animReady();
   appVersionCheck(S.pub);
 }
 
@@ -857,7 +859,7 @@ async function pickRole(r) {
 function buildTeam(app) {
   S.built = "team"; S.formM = null; S.formKey = null; S.lastSig = "";
   app.innerHTML = '<div class="top"><div class="tt"><b id="tName">Mon équipe</b><small id="tMem"></small></div><div class="row" style="margin:0;flex-wrap:nowrap"><button class="btn ghost sm upd">🔄</button><button class="btn ghost sm" id="out">Quitter</button></div></div>' +
-    '<div class="wrap" style="padding:0"><div id="tBan" class="banner"><b>Connexion…</b></div><div id="tPhoto"></div><div id="tJk"></div><div id="tForm"></div><div id="tSave" class="muted small center"></div><div id="tRes"></div></div>';
+    '<div class="wrap" style="padding:0"><div id="tBan" class="banner"><b>Connexion…</b></div><div id="tPhoto"></div><div id="tJk"></div><div id="tReady"></div><div id="tForm"></div><div id="tSave" class="muted small center"></div><div id="tRes"></div></div>';
   $("#out").onclick = async () => { if (await confirmBox("Quitter l'équipe sur ce téléphone ?", "Quitter")) logout(); };
   S.tick = tickTeam;
   if (S.data && S.data.team) updTeam();
@@ -865,7 +867,7 @@ function buildTeam(app) {
 function updTeam() {
   const d = S.data; if (!d || !d.team) return;
   const p = d.pub;
-  teamJokers(d);
+  teamJokers(d); teamReady(d);
   $("#tName").textContent = "Équipe " + d.team.id + " – " + d.team.name;
   $("#tMem").textContent = d.team.members.join(", ");
   const me = phTeam(p, d.team.id) || {}, phSig = p.status + ":" + (me.ph || 0);
@@ -1400,6 +1402,31 @@ function scrSync(p) {
   pvPlay({ url }, Math.max(curFx() === "flash" ? 1 : 2, p.extractSec - late), () => { delete PVB.map[url]; return Promise.resolve({ url }); }, o, curFx());
 }
 // 🃏 Jokers sur le téléphone de l'équipe
+/* ✋ « On est prêts ! » : gros bouton au début de chaque manche, l'animateur voit qui est prêt */
+function teamReady(d) {
+  const el = $("#tReady"); if (!el) return;
+  const p = d.pub, me = d.team.id, on = (p.ready || []).includes(me), n = (p.ready || []).length, T = p.teams.length;
+  const sig = JSON.stringify([p.readyOpen, on, n, T, p.m]);
+  if (el._s === sig) return; el._s = sig;
+  if (!p.readyOpen) { el.innerHTML = ""; return; }
+  el.innerHTML = on
+    ? '<div class="card center rdy ok"><div style="font-size:2.4rem">✅</div><b style="font-size:1.3rem">Vous êtes prêts !</b><p class="muted">On attend les autres équipes (' + n + "/" + T + ' prêtes)…</p><button class="btn ghost sm" id="rdyOff">Oups, pas encore</button></div>'
+    : '<div class="card center rdy"><p style="margin:0 0 8px;font-weight:700">👇 Touchez quand votre équipe est prête</p><button class="btn ok rdyb" id="rdyOn">✋ ON EST PRÊTS !</button><p class="muted small" style="margin:8px 0 0">Manche ' + (p.m + 1) + " : « " + esc((p.manches[p.m] || {}).title || "") + " » · " + n + "/" + T + " équipes prêtes</p></div>";
+  const go = async (onv) => { try { await api("/team/ready", { method: "POST", body: { on: onv } }); if (onv && navigator.vibrate) navigator.vibrate(30); pollNow(); } catch (e) { toast(e.message); } };
+  if ($("#rdyOn", el)) $("#rdyOn", el).onclick = () => go(true);
+  if ($("#rdyOff", el)) $("#rdyOff", el).onclick = () => go(false);
+}
+// côté animateur : qui est prêt ?
+function animReady() {
+  const el = $("#gReady"), p = S.pub; if (!el || !p) return;
+  const R = p.ready || [], sig = JSON.stringify([p.readyOpen, R, p.teams.map((t) => t.name)]);
+  if (el._s === sig) return; el._s = sig;
+  if (!p.readyOpen) { el.innerHTML = ""; return; }
+  const all = R.length >= p.teams.length && p.teams.length > 0;
+  el.innerHTML = '<div class="card rdyA' + (all ? " all" : "") + '"><b>' + (all ? "✅ Toutes les équipes sont prêtes : c'est parti !" : "✋ Équipes prêtes : " + R.length + " / " + p.teams.length) + '</b><div class="rdyl">' +
+    p.teams.map((t) => '<span class="chip ' + (R.includes(t.id) ? "ok" : "") + '">' + (R.includes(t.id) ? "✅ " : "⏳ ") + t.id + ". " + esc(t.name) + "</span>").join("") + "</div></div>";
+  if (all && S.rdyAll !== p.m + ":" + p.runId) { S.rdyAll = p.m + ":" + p.runId; toast("✅ Toutes les équipes sont prêtes !"); if (navigator.vibrate) navigator.vibrate([40, 60, 40]); }
+}
 function teamJokers(d) {
   const el = $("#tJk"); if (!el) return;
   const p = d.pub, J = d.jk || {}, open = p.status === "running" && p.manches[p.m] && p.manches[p.m].state === "open";
@@ -2487,7 +2514,7 @@ function tabJeu(v) {
   const stLab = { open: '<span class="chip ok">En cours</span>', closed: '<span class="chip warn">À corriger</span>', published: '<span class="chip">Publiée</span>' }[state] || "";
   h += '<div class="card"><div class="row" style="justify-content:space-between;margin:0"><b>Manche ' + (g.m + 1) + "/" + st.manches.length + " – " + esc(man.title) + (man.mult > 1 ? " (×" + man.mult + ")" : "") + "</b>" + stLab + "</div>";
   if (state === "open") {
-    h += '<div style="margin-top:10px" class="muted">Morceau ' + (g.k + 1) + " / " + man.songs.length + '</div><div class="song"><div class="st">' + esc(song.t) + '</div><div class="sa">' + esc(song.a) + '</div><div class="sh">▶ Passage : ' + esc(song.h || "Refrain") + '</div></div>' +
+    h += '<div id="gReady"></div><div style="margin-top:10px" class="muted">Morceau ' + (g.k + 1) + " / " + man.songs.length + '</div><div class="song"><div class="st">' + esc(song.t) + '</div><div class="sa">' + esc(song.a) + '</div><div class="sh">▶ Passage : ' + esc(song.h || "Refrain") + '</div></div>' +
       (LS.get("bt_combo", false) ? (audioOn() ? pvBox(song, "aPv") : "") + audioToggle("aAud") + (audioOn() ? sonoToggle("aSono") : "") + (audioOn() ? '<details><summary class="muted small">Autres sources (secours)</summary>' + musicLinks(song) + "</details>" : musicLinks(song)) : musicLinks(song)) +
       '<div id="aTimer" class="timer"></div>' +
       '<div class="row"><button class="btn ghost" id="gPrev" title="Revenir au morceau précédent"' + (g.k === 0 ? " disabled" : "") + '>◀ Retour</button><button class="btn ok grow" id="gPlay">▶ ' + (LS.get("bt_combo", false) ? "Je lance l\'extrait" : "Lancer l\'extrait (sono du DJ)") + '</button><button class="btn alt" id="gNext"' + (g.k >= man.songs.length - 1 ? " disabled" : "") + ">▶▶</button></div>" +
