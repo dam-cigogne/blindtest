@@ -11,7 +11,7 @@ const json = (o, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-const APP_V = "2026-11-30-11h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
+const APP_V = "2026-11-30-12h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
 const defaultSetup = () => ({
   name: "Blind test",
   codes: { anim: null, dj: null },
@@ -615,7 +615,12 @@ export class Soiree extends DurableObject {
       if (!g.jokers) return json({ error: "pas de jokers dans cette partie" }, 409);
       if (g.status !== "running" || g.states[g.m] !== "open") return json({ error: "attendez qu'une manche soit en cours" }, 409);
       g.jk = g.jk || {}; const J = (g.jk[teamId] = g.jk[teamId] || {});
-      if (type === "x2") { if (J.x2 != null) return json({ error: "joker ×2 déjà utilisé" }, 409); J.x2 = g.m; }
+      if (type === "x2") {
+        if (J.x2 != null) return json({ error: "joker ×2 déjà utilisé" }, 409);
+        // le ×2 se décide au début de la manche : pendant le 1er morceau seulement
+        if (g.k > 0) return json({ error: "trop tard : le ×2 se joue pendant le 1er morceau d'une manche. Gardez-le pour la prochaine !" }, 409);
+        J.x2 = g.m;
+      }
       else if (type === "hint") { if (J.hint) return json({ error: "indice déjà utilisé" }, 409); J.hint = g.m + ":" + g.k; }
       else return json({ error: "joker inconnu" }, 400);
       const t = this.setup.teams.find((x) => x.id === teamId) || {};

@@ -285,7 +285,13 @@ ol.pl{padding-left:22px;margin:6px 0}ol.pl li{margin:5px 0}ol.pl li.done{opacity
 .stc{background:var(--card);border:.2vw solid var(--line);border-radius:1.5vw;padding:1.4vw 1.6vw;animation:up .7s ease both}.stc:nth-child(2){animation-delay:.2s}.stc:nth-child(3){animation-delay:.4s}.stc:nth-child(4){animation-delay:.6s}.stc:nth-child(5){animation-delay:.8s}.stc:nth-child(6){animation-delay:1s}
 .sti{font-size:3.4vw}.stt{font-size:1.5vw;color:var(--mu);font-weight:700}.stv{font-size:2.3vw;font-weight:900;margin:.4vw 0}.sts{font-size:1.4vw;color:var(--mu)}
 #jkBan{position:fixed;left:50%;top:4vh;transform:translate(-50%,-30vh);z-index:90;background:linear-gradient(90deg,#ff9f1a,#ff4fa3);color:#fff;font-weight:900;font-size:3vw;padding:1.4vw 3vw;border-radius:1.5vw;box-shadow:0 1vw 3vw rgba(0,0,0,.6);transition:transform .5s cubic-bezier(.2,1.4,.4,1);white-space:nowrap}#jkBan.show{transform:translate(-50%,0)}
-.jkc{margin:10px 12px}.jkh{margin-top:8px;padding:10px;border-radius:10px;background:var(--bg2);border:1px dashed var(--warn);font-size:1.1rem;letter-spacing:1px}
+.jkc{margin:10px 12px}
+#tJk .jkbar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:rgba(20,16,48,.96);border-top:2px solid var(--line);padding:8px 10px calc(8px + env(safe-area-inset-bottom));display:flex;gap:8px;align-items:center;box-shadow:0 -6px 20px rgba(0,0,0,.4)}
+#tJk .jkbar .btn{flex:1;min-height:48px;font-size:1rem;padding:6px 8px}#tJk .jkbar .lbl{font-weight:800;font-size:.9rem;white-space:nowrap}
+#tJk .jkpad{height:calc(76px + env(safe-area-inset-bottom))}
+#tJk .jkh{position:fixed;left:10px;right:10px;bottom:calc(74px + env(safe-area-inset-bottom));z-index:39;margin:0;background:#2a1f00;box-shadow:0 4px 16px rgba(0,0,0,.5)}
+@keyframes jkpulse{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(255,210,63,.7)}50%{transform:scale(1.04);box-shadow:0 0 0 8px rgba(255,210,63,0)}}.jkgo{animation:jkpulse 1.1s infinite}
+@media(min-width:900px){#tJk .jkbar{left:auto;right:auto;top:50%;bottom:auto;transform:translateY(-50%);left:10px;flex-direction:column;width:150px;border:2px solid var(--line);border-radius:16px}#tJk .jkbar .btn{width:100%;min-height:64px}#tJk .jkpad{display:none}#tJk .jkh{left:auto;right:auto;left:170px;bottom:auto;top:50%;max-width:420px}}.jkh{margin-top:8px;padding:10px;border-radius:10px;background:var(--bg2);border:1px dashed var(--warn);font-size:1.1rem;letter-spacing:1px}
 #printRoot{display:none}
 #verBar{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:98;background:var(--ok);color:#06281c;font-weight:800;text-align:center;padding:14px;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.5);cursor:pointer}
 body.printing #verBar{display:none}
@@ -551,7 +557,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-11-30-11h";
+const APP_V = "2026-11-30-12h";
 // 🔍 Pas de zoom involontaire (pincement à deux doigts, double toucher, champ de saisie) ; si l'écran est quand même zoomé, il revient à la normale
 (function () {
   ["gesturestart", "gesturechange"].forEach((ev) => document.addEventListener(ev, (e) => e.preventDefault(), { passive: false }));
@@ -1400,10 +1406,22 @@ function teamJokers(d) {
   const sig = JSON.stringify([p.jokers, open, p.m, p.k, J, d.hint]);
   if (el._s === sig) return; el._s = sig;
   if (!p.jokers || p.status !== "running") { el.innerHTML = ""; return; }
-  el.innerHTML = '<div class="card jkc"><b>🃏 Vos jokers</b> <span class="muted small">(une seule fois chacun)</span><div class="row">' +
-    '<button class="btn sm ' + (J.x2 != null ? "ghost" : "warn") + '" id="jkX2"' + (J.x2 != null || !open ? " disabled" : "") + ">" + (J.x2 != null ? "✓ ×2 joué (manche " + (J.x2 + 1) + ")" : "×2 sur cette manche") + "</button>" +
-    '<button class="btn sm ' + (J.hint ? "ghost" : "alt") + '" id="jkHint"' + (J.hint || !open ? " disabled" : "") + ">" + (J.hint ? "✓ Indice utilisé" : "💡 Indice pour ce morceau") + "</button></div>" +
-    (d.hint ? '<div class="jkh">💡 ' + (d.hint.a ? "Titre : <b>" + esc(d.hint.t) + "</b><br>Artiste : <b>" + esc(d.hint.a) + "</b>" : "<b>" + esc(d.hint.t) + "</b>") + "</div>" : "") + "</div>";
+  // 🃏 barre toujours visible (en bas sur téléphone, à gauche sur iPad) ; le ×2 seulement pendant le 1er morceau
+  const x2ok = J.x2 == null && open && p.k === 0, x2late = J.x2 == null && open && p.k > 0;
+  el.innerHTML = '<div class="jkpad"></div><div class="jkbar"><span class="lbl">🃏 Jokers</span>' +
+    '<button class="btn ' + (J.x2 != null ? "ghost" : x2ok ? "warn jkgo" : "ghost") + '" id="jkX2"' + (!x2ok ? " disabled" : "") + ">" + (J.x2 != null ? "✓ ×2 joué<br><small>manche " + (J.x2 + 1) + "</small>" : x2ok ? "×2 sur cette manche" : x2late ? "×2<br><small>à la prochaine manche</small>" : "×2<br><small>au début d'une manche</small>") + "</button>" +
+    '<button class="btn ' + (J.hint ? "ghost" : "alt") + '" id="jkHint"' + (J.hint || !open ? " disabled" : "") + ">" + (J.hint ? "✓ Indice utilisé" : "💡 Indice") + "</button></div>" +
+    (d.hint ? '<div class="jkh">💡 ' + (d.hint.a ? "Titre : <b>" + esc(d.hint.t) + "</b><br>Artiste : <b>" + esc(d.hint.a) + "</b>" : "<b>" + esc(d.hint.t) + "</b>") + "</div>" : "");
+  // au début de chaque manche : on propose le ×2 une fois (on peut dire non)
+  const askK = "bt_jkask_" + p.m + "_" + (p.manches[p.m] && p.manches[p.m].title);
+  if (x2ok && !S.jkAsked) S.jkAsked = {};
+  if (x2ok && !S.jkAsked[askK] && !$("#modal.show, .modal.show")) {
+    S.jkAsked[askK] = 1;
+    openModal('<div class="center"><div style="font-size:3rem">🃏</div><h3>Manche ' + (p.m + 1) + " : « " + esc(p.manches[p.m].title) + ' »</h3><p>Vous jouez votre <b>joker ×2</b> sur cette manche ?<br><span class="muted small">Tous vos points de la manche compteront double. Une seule fois dans la partie, et seulement pendant le 1er morceau.</span></p></div><div class="row"><button class="btn ghost" id="jkNo" style="flex:1">Non, pas cette fois</button><button class="btn warn" id="jkYes" style="flex:1">✓ Oui, ×2 !</button></div>', (b) => {
+      $("#jkNo", b).onclick = closeModal;
+      $("#jkYes", b).onclick = async () => { closeModal(); try { await api("/team/joker", { method: "POST", body: { type: "x2" } }); toast("🃏 ×2 joué sur cette manche !"); pollNow(); } catch (e) { toast(e.message, 4000); } };
+    });
+  }
   const use = async (type, txt) => { if (!(await confirmBox(txt, "Oui, jouer le joker"))) return; try { await api("/team/joker", { method: "POST", body: { type } }); toast("🃏 Joker joué !"); pollNow(); } catch (e) { toast(e.message, 3500); } };
   const x = $("#jkX2", el); if (x) x.onclick = () => use("x2", "Jouer le joker <b>×2</b> sur la manche " + (p.m + 1) + " ?<br>Tous vos points de cette manche compteront double. Une seule fois dans la partie !");
   const hn = $("#jkHint", el); if (hn) hn.onclick = () => use("hint", "Utiliser votre <b>indice</b> pour le morceau " + (p.k + 1) + " ?<br>Vous verrez la première lettre de chaque mot. Une seule fois dans la partie !");
@@ -2562,7 +2580,7 @@ function rulesHtml(p, screen) {
   if (filmB.length) h += "<li><b>🎬 Manche" + (filmB.length > 1 ? "s " : " ") + filmB.map((x) => (x.i + 1) + " – " + esc(x.m.title)).join(", ") + "</b> : deux réponses, <b>le titre de la chanson</b> (" + pts(sc.title) + ") et <b>le nom du " + esc(filmB[0].m.label2.toLowerCase()) + "</b> (" + pts(sc.artist) + "). La saga compte : « Rocky » ou « Rocky 4 », c'est pareil.</li>";
   h += "<li><b>✍️ Attention à l'orthographe !</b> L'appli pardonne une petite faute de frappe, mais une réponse mal écrite n'est pas forcément acceptée : <b>" + ref + (arbs.length > 1 ? " ne sont pas obligés" : " n'est pas obligé") + " d'accepter une mauvaise orthographe</b>. Soignez vos réponses !</li>";
   if (p.speed) h += "<li><b>⚡ Bonus de rapidité</b> : pour chaque morceau, l'équipe qui a trouvé le titre la première gagne <b>1 point de plus</b>. Tapez vite !</li>";
-  if (p.jokers) h += "<li><b>🃏 Jokers</b> : chaque équipe a deux jokers, utilisables une seule fois : <b>×2</b> (tous les points d'une manche comptent double, à jouer pendant la manche) et <b>💡 indice</b> (la première lettre de chaque mot du morceau en cours).</li>";
+  if (p.jokers) h += "<li><b>🃏 Jokers</b> : chaque équipe a deux jokers, utilisables une seule fois : <b>×2</b> (tous les points d'une manche comptent double, à jouer <b>pendant le 1er morceau</b> de la manche, avant de savoir si elle est facile 😉) et <b>💡 indice</b> (la première lettre de chaque mot du morceau en cours).</li>";
   h += "<li><b>Fair-play</b> : pas de Shazam ni de recherche internet, le téléphone sert uniquement à répondre.</li>";
   h += "<li><b>Suspense</b> : le classement reste secret jusqu'au podium final ! En cas d'égalité, un morceau de départage désignera les gagnants.</li>";
   h += "</ol>" + (M.length ? '<p style="font-size:1.15em"><b>Prêts ? On commence par la manche 1 : ' + esc(M[0].title) + " ! 🎶</b></p>" : "") + "</div>";
@@ -4215,7 +4233,7 @@ function tabReglages(v) {
     '<div class="row"><span class="grow">Code DJ : <b>' + (st.codes.dj ? esc(st.codes.dj) : '<span style="color:var(--ko)">non défini</span>') + '</b></span><button class="btn ghost sm" id="rCD">' + (st.codes.dj ? "Changer" : "Définir") + "</button></div>" +
     "</div>" + arbCard(st) +
     '<div class="card keep" id="sndCard"><h3>🔈 Son</h3><label class="row"><input type="checkbox" id="rSS" style="width:auto"' + (st.soundScreen ? " checked" : "") + '><span style="flex:1">📺 <b>Le son sort de l\'écran géant</b> (extraits, bruitages, ambiance) : par le câble HDMI du dongle TV ou de l\'ordinateur, vers le vidéoprojecteur ou la télé.</span></label><p class="muted small">Plus besoin de brancher un téléphone à la sono : tous les téléphones deviennent des télécommandes. Sinon, le son sort du téléphone coché « 📻 Les sons sortent de CE téléphone ». Sur un ordinateur ou le navigateur du vidéoprojecteur, cliquez une fois sur l\'écran géant pour autoriser le son (l\'appli TV n\'en a pas besoin).</p></div>' +
-    '<div class="card keep"><h3>🎲 Options de jeu</h3><label class="row"><input type="checkbox" id="rSpd" style="width:auto"' + (st.speed ? " checked" : "") + '><span style="flex:1">⚡ <b>Bonus de rapidité</b> : +1 point à l\'équipe qui trouve le titre en premier (pour chaque morceau)</span></label><label class="row"><input type="checkbox" id="rJk" style="width:auto"' + (st.jokers ? " checked" : "") + '><span style="flex:1">🃏 <b>Jokers</b> : chaque équipe a un joker ×2 (sur une manche) et un indice (premières lettres), une seule fois chacun</span></label><p class="muted small">Pris en compte au lancement de la partie, et expliqués dans les règles.</p></div>' +
+    '<div class="card keep"><h3>🎲 Options de jeu</h3><label class="row"><input type="checkbox" id="rSpd" style="width:auto"' + (st.speed ? " checked" : "") + '><span style="flex:1">⚡ <b>Bonus de rapidité</b> : +1 point à l\'équipe qui trouve le titre en premier (pour chaque morceau)</span></label><label class="row"><input type="checkbox" id="rJk" style="width:auto"' + (st.jokers ? " checked" : "") + '><span style="flex:1">🃏 <b>Jokers</b> : chaque équipe a un joker ×2 (sur une manche, à jouer pendant son 1er morceau) et un indice (premières lettres), une seule fois chacun</span></label><p class="muted small">Pris en compte au lancement de la partie, et expliqués dans les règles.</p></div>' +
     '<div class="card keep"><h3>Noms d\'équipe</h3><label class="row"><input type="checkbox" id="rTN" style="width:auto"' + (st.teamNames !== false ? " checked" : "") + '> Les chefs d\'équipe choisissent leur nom sur leur téléphone (avant le début de la partie)</label><p class="muted small">Sinon, les noms tirés au sort (modifiables dans Équipes) sont gardés.</p></div>' +
     '<div class="card keep"><h3>Barème et chrono</h3><div class="row"><label class="grow">Points pour le titre<input type="number" id="rPT" min="0" max="10" value="' + st.scoring.title + '"></label><label class="grow">Points pour l\'artiste<input type="number" id="rPA" min="0" max="10" value="' + st.scoring.artist + "\"></label></div>" +
     '<div class="row"><label class="grow">Durée de l\'extrait (s)<input type="number" id="rEx" min="5" max="90" value="' + st.extractSec + '"></label><label class="grow">Silence pour écrire (s)<input type="number" id="rAn" min="3" max="90" value="' + st.answerSec + '"></label></div>' +
