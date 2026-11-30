@@ -10,10 +10,11 @@ const json = (o, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-const APP_V = "2026-11-30-05h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
+const APP_V = "2026-11-30-06h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
 const defaultSetup = () => ({
   name: "Blind test",
   codes: { anim: null, dj: null },
+  aides: [], // 🧑‍⚖️ arbitres : { n: nom, c: code, t: équipes (« 1-5 », « 6,7 », vide = toutes) }
   baseUrl: "",
   scoring: { title: 1, artist: 2 },
   extractSec: 10,
@@ -257,12 +258,29 @@ export class Soiree extends DurableObject {
       return c.dj && code === c.dj ? "dj" : null;
     }
     // 🤝 assistant : corrige les réponses et prend les photos d'équipe (ne voit jamais le classement)
-    if (role === "aide") return c.aide && code === c.aide ? "aide" : null;
+    if (role === "aide") return this.aideOf(code) ? "aide" : null;
     if (role === "team") {
       const t = this.setup.teams.find((x) => x.id === teamId);
       return t && String(t.code).toUpperCase() === code.toUpperCase() ? "team" : null;
     }
     return null;
+  }
+
+  // 🧑‍⚖️ arbitres (l'ancien « code assistant » unique compte comme un arbitre pour toutes les équipes)
+  aidesList() {
+    const l = (this.setup.aides || []).slice();
+    if (this.setup.codes.aide && !l.some((a) => a.c === this.setup.codes.aide)) l.push({ n: "Arbitre", c: this.setup.codes.aide, t: "" });
+    return l;
+  }
+  aideOf(code) { return code ? this.aidesList().find((a) => a.c === code) || null : null; }
+  // équipes confiées à un arbitre : « 1-5 », « 6, 7, 9 », vide = toutes
+  aideTeams(a) {
+    const all = this.setup.teams.map((t) => t.id);
+    const spec = String((a && a.t) || "").trim();
+    if (!spec) return all;
+    const set = new Set();
+    spec.split(/[,;\s]+/).forEach((x) => { const m = x.match(/^(\d+)(?:-(\d+))?$/); if (!m) return; const a1 = Number(m[1]), b1 = Number(m[2] || m[1]); for (let i = Math.min(a1, b1); i <= Math.max(a1, b1) && i - Math.min(a1, b1) < 100; i++) set.add(i); });
+    return all.filter((id) => set.has(id));
   }
 
   // skip = numéro d'une manche à ne pas compter (pour le classement « avant cette manche »)
@@ -391,7 +409,7 @@ export class Soiree extends DurableObject {
       name: setup.name,
       needInit: !setup.codes.anim,
       djReady: !!setup.codes.dj,
-      aideReady: !!setup.codes.aide,
+      aideReady: this.aidesList().length > 0,
       // joined = l'équipe a scanné son QR code ; named = elle a choisi son nom (prête)
       teams: setup.teams.map((t) => ({ id: t.id, name: t.name, members: t.members, joined: !!this.seen[t.code], ph: this.photos[t.code] || 0, named: setup.teamNames === false || !/^Équipe \d+$/.test(t.name) })),
       status: game.status,
@@ -467,7 +485,7 @@ export class Soiree extends DurableObject {
     const code = (request.headers.get("x-code") || "").trim();
     const teamId = Number(request.headers.get("x-team") || 0);
     if (request.headers.get("x-essai") === "1" && !this.setup.codes.anim) {
-      this.setup.codes = { anim: "1234", dj: "5678", aide: "4321" };
+      this.setup.codes = { anim: "1234", dj: "5678" }; this.setup.aides = [{ n: "Arbitre 1", c: "4321", t: "" }];
       this.setup.name = "Blind test – ESSAI";
       await this.save("setup");
     }
@@ -648,18 +666,21 @@ export class Soiree extends DurableObject {
     // ---- assistant : réponses de la manche en cours (sans classement, sans codes d'équipe)
     if (path === "/aide" && method === "GET") {
       if (who !== "aide") return json({ error: "non autorisé" }, 401);
+      const me = this.aideOf(code), mine = this.aideTeams(me), mt = this.setup.teams.filter((t) => mine.includes(t.id));
       const g = this.game, m = g.m, cur = this.setup.manches[m];
+      const only = (o) => { const r = {}; mine.forEach((id) => { if (o && o[id]) r[id] = o[id]; }); return r; };
       const live = {};
-      if (g.status === "running" && cur && g.states[m] === "open") this.setup.teams.forEach((t) => {
+      if (g.status === "running" && cur && g.states[m] === "open") mt.forEach((t) => {
         const ans = (this.answers[m] || {})[t.id] || [];
         live[t.id] = cur.songs.map((sg, i) => { const x = ans[i] || {}; return (x.t || x.a) ? judgeSong(x, sg, isOne(cur)) : null; });
       });
       return json({
         pub: this.pub(),
-        setup: { teams: this.setup.teams.map((t) => ({ id: t.id, name: t.name, members: t.members })), manches: this.setup.manches.map((x, i) => ({ title: x.title, mult: x.mult || 1, label2: x.label2 || "Artiste", songs: i === m ? x.songs.map((sg) => ({ t: sg.t, a: sg.a })) : [] })) },
+        me: { n: me.n, t: me.t, ids: mine, all: !String(me.t || "").trim() },
+        setup: { teams: mt.map((t) => ({ id: t.id, name: t.name, members: t.members })), manches: this.setup.manches.map((x, i) => ({ title: x.title, mult: x.mult || 1, label2: x.label2 || "Artiste", songs: i === m ? x.songs.map((sg) => ({ t: sg.t, a: sg.a })) : [] })) },
         game: { status: g.status, m, k: g.k, states: g.states || [] },
-        answers: { [m]: this.answers[m] || {} },
-        results: { [m]: this.results[m] || {} },
+        answers: { [m]: only(this.answers[m]) },
+        results: { [m]: only(this.results[m]) },
         live: g.status === "running" && cur && g.states[m] === "open" ? live : null,
       });
     }
@@ -702,6 +723,12 @@ export class Soiree extends DurableObject {
         if (typeof s.codes.anim === "string" && s.codes.anim.trim().length >= 3) this.setup.codes.anim = clip(s.codes.anim.trim(), 12);
         if (typeof s.codes.dj === "string") this.setup.codes.dj = s.codes.dj.trim() ? clip(s.codes.dj.trim(), 12) : null;
         if (typeof s.codes.aide === "string") this.setup.codes.aide = s.codes.aide.trim() ? clip(s.codes.aide.trim(), 12) : null;
+      }
+      if (Array.isArray(s.aides)) {
+        const seen = new Set([this.setup.codes.anim, this.setup.codes.dj]);
+        this.setup.aides = s.aides.slice(0, 20).map((a, i) => ({ n: clip(a.n, 30).trim() || "Arbitre " + (i + 1), c: clip(String(a.c || ""), 12).trim(), t: clip(String(a.t || ""), 60).trim() }))
+          .filter((a) => a.c.length >= 3 && !seen.has(a.c) && (seen.add(a.c), true));
+        this.setup.codes.aide = null; // remplacé par la liste des arbitres
       }
       if (s.scoring) {
         this.setup.scoring = {
@@ -892,6 +919,7 @@ export class Soiree extends DurableObject {
 
     if (path === "/review" && method === "POST") {
       if (who !== "anim" && who !== "aide") return json({ error: "non autorisé" }, 401);
+      if (who === "aide" && !this.aideTeams(this.aideOf(code)).includes(Number(body.teamId))) return json({ error: "cette équipe est confiée à un autre arbitre" }, 403);
       const it = ((this.results[body.m] || {})[body.teamId] || [])[body.i];
       if (!it || !["t", "a"].includes(body.field) || !["ok", "ko", "doubt"].includes(body.status)) return json({ error: "invalide" }, 400);
       it[body.field] = body.status;
@@ -973,7 +1001,7 @@ export class Soiree extends DurableObject {
         if (idx.length >= 30) return json({ error: "30 parties maximum : supprimez-en une" }, 409);
         id = "p" + Date.now().toString(36);
       }
-      const { codes, ...rest } = this.setup;
+      const { codes, aides, ...rest } = this.setup;
       const snap = JSON.parse(JSON.stringify(rest));
       delete snap.loadedFrom;
       await this.ctx.storage.put("save:" + id, snap);
@@ -1020,7 +1048,7 @@ export class Soiree extends DurableObject {
       const info = idx.find((x) => x.id === body.id);
       const snap = info && (await this.ctx.storage.get("save:" + body.id));
       if (!snap) return json({ error: "partie introuvable" }, 404);
-      this.setup = Object.assign(defaultSetup(), snap, { codes: this.setup.codes, baseUrl: this.setup.baseUrl, loadedFrom: { id: info.id, name: info.name } });
+      this.setup = Object.assign(defaultSetup(), snap, { codes: this.setup.codes, aides: this.setup.aides || [], baseUrl: this.setup.baseUrl, loadedFrom: { id: info.id, name: info.name } });
       if (!snap.defs2) { // partie enregistrée avant les nouveaux réglages par défaut
         if (Number(this.setup.extractSec) === 15) this.setup.extractSec = 10;
         if (this.setup.scoring && this.setup.scoring.title === 1 && this.setup.scoring.artist === 1) this.setup.scoring = { title: 1, artist: 2 };

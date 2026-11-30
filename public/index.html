@@ -550,7 +550,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-11-30-05h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
+const APP_V = "2026-11-30-06h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
 function appVersionCheck(p) {
   if (!p || !p.app || p.app === APP_V || S.appWarned) return;
   const r = S.sess && S.sess.role;
@@ -604,17 +604,57 @@ function nextWithUndo(doAct) {
   Promise.resolve(doAct("next")).then(() => undoBar("⏭ Morceau " + (k + 2) + " affiché", "↩ Revenir au " + (k + 1), () => { pvStop(); doAct("prev"); toast("↩ Retour au morceau " + (k + 1)); }));
 }
 
-/* ================= Assistant (corrections + photos) ================= */
+/* ================= 🧑‍⚖️ Arbitres ================= */
+function arbList(st) { const l = (st.aides || []).slice(); if (st.codes && st.codes.aide && !l.some((a) => a.c === st.codes.aide)) l.push({ n: "Arbitre", c: st.codes.aide, t: "" }); return l; }
+function arbTeamsTxt(a) { const t = String(a.t || "").trim(); return t ? "Équipes " + t.replace(/-/g, " à ") : "Toutes les équipes"; }
+function arbCard(st) {
+  const l = arbList(st);
+  return '<div class="card keep"><h3>🧑‍⚖️ Arbitres (corrections, photos)</h3><p class="muted small">Des amis vous aident : chacun a son code et ses équipes (ex. l\'un corrige les équipes 1 à 5, l\'autre 6 à 10). Ils corrigent les réponses douteuses et prennent les photos des équipes. Vous voyez toujours tout, et ils ne voient jamais le classement.</p>' +
+    (l.length ? l.map((a, i) => '<div class="row" style="border-top:1px solid var(--line);padding-top:6px"><span class="grow"><b>' + esc(a.n) + "</b> · code <b>" + esc(a.c) + '</b><br><span class="small muted">' + esc(arbTeamsTxt(a)) + '</span></span><button class="btn ghost sm" data-ae="' + i + '">✏️</button><button class="btn ghost sm" data-ad="' + i + '">🗑</button></div>').join("") : '<p class="small">Aucun arbitre pour l\'instant : vous corrigez seul.</p>') +
+    '<div class="row"><button class="btn ghost" id="arAdd">➕ Ajouter un arbitre</button>' + (l.length >= 2 && st.teams.length ? '<button class="btn ghost" id="arSplit">⚖️ Répartir les équipes entre eux</button>' : "") + "</div></div>";
+}
+function bindArb(st, v) {
+  const save = async (l, msg) => {
+    try { await api("/setup", { method: "POST", body: { setup: { aides: l }, partial: true } }); st.aides = l; if (st.codes) st.codes.aide = null; toast(msg || "Arbitres enregistrés ✓"); tabReglages(v); pollNow(); } catch (e) { toast(e.message); }
+  };
+  const newCode = (l) => { let c; do { c = String(1000 + Math.floor(Math.random() * 9000)); } while (c === st.codes.anim || c === st.codes.dj || l.some((a) => a.c === c)); return c; };
+  const edit = (i) => {
+    const l = arbList(st), a = i == null ? { n: "Arbitre " + (l.length + 1), c: newCode(l), t: "" } : l[i];
+    openModal("<h3>🧑‍⚖️ " + (i == null ? "Nouvel arbitre" : "Modifier l\'arbitre") + '</h3><label class="f">Prénom</label><input id="arN" value="' + esc(a.n) + '"><label class="f">Code (pour se connecter)</label><input id="arC" type="tel" value="' + esc(a.c) + '"><label class="f">Ses équipes</label><input id="arT" value="' + esc(a.t) + '" placeholder="ex. 1-5   ou   6,7,8   (vide = toutes)"><p class="muted small">« 1-5 » = équipes 1 à 5. Laissez vide pour qu\'il puisse corriger toutes les équipes.</p><div class="row end"><button class="btn ghost" id="arX">Annuler</button><button class="btn" id="arOk">Enregistrer</button></div>', (box) => {
+      $("#arX", box).onclick = closeModal;
+      $("#arOk", box).onclick = () => {
+        const n = $("#arN", box).value.trim() || a.n, c = $("#arC", box).value.trim(), t = $("#arT", box).value.trim();
+        if (c.length < 3) return toast("Code : 3 caractères minimum");
+        if (c === st.codes.anim || c === st.codes.dj || l.some((x, j) => j !== i && x.c === c)) return toast("Ce code est déjà utilisé");
+        if (t && !/^[\d\s,;-]+$/.test(t)) return toast("Équipes : des numéros, ex. 1-5 ou 6,7,8");
+        const nl = l.slice(); if (i == null) nl.push({ n, c, t }); else nl[i] = { n, c, t };
+        closeModal(); save(nl);
+      };
+    });
+  };
+  $("#arAdd").onclick = () => edit(null);
+  $$("[data-ae]", v).forEach((b) => (b.onclick = () => edit(Number(b.dataset.ae))));
+  $$("[data-ad]", v).forEach((b) => (b.onclick = async () => { const l = arbList(st), a = l[Number(b.dataset.ad)]; if (await confirmBox("Retirer l'arbitre <b>" + esc(a.n) + "</b> ? Son QR code ne marchera plus.", "Retirer", true)) save(l.filter((_, j) => j !== Number(b.dataset.ad)), "Arbitre retiré"); }));
+  if ($("#arSplit")) $("#arSplit").onclick = async () => {
+    const l = arbList(st), ids = st.teams.map((t) => t.id).sort((x, y) => x - y), n = l.length, out = [];
+    let k = 0; l.forEach((a, i) => { const sz = Math.floor(ids.length / n) + (i < ids.length % n ? 1 : 0), part = ids.slice(k, k + sz); k += sz;
+      const contig = part.length > 1 && part.every((x, j) => j === 0 || x === part[j - 1] + 1);
+      out.push(Object.assign({}, a, { t: !part.length ? "0" : contig ? part[0] + "-" + part[part.length - 1] : part.join(",") })); });
+    if (await confirmBox("Répartir les " + ids.length + " équipes ?<br><br>" + out.map((a) => "<b>" + esc(a.n) + "</b> : " + esc(arbTeamsTxt(a))).join("<br>"), "⚖️ Répartir")) save(out, "⚖️ Équipes réparties");
+  };
+}
+
+/* ================= Arbitre (corrections + photos) ================= */
 function renderAide(app) {
   const d = S.data;
   if (!d || !d.setup || !d.game) { if (S.built !== "aide") { app.innerHTML = '<div class="pad center muted">Connexion…</div>'; S.built = "aide"; S.lastSig = ""; } return; }
   const p = d.pub, g = d.game, st = d.setup;
   if (!S.aTab) S.aTab = p.status === "setup" ? "ph" : "co";
-  const sig = JSON.stringify([S.aTab, p.name, p.status, g.m, g.k, g.states, d.results, d.answers, d.live, p.teams.map((t) => [t.id, t.name, t.ph]), S.liveK, S.liveF]);
+  const sig = JSON.stringify([d.me, S.aTab, p.name, p.status, g.m, g.k, g.states, d.results, d.answers, d.live, p.teams.map((t) => [t.id, t.name, t.ph]), S.liveK, S.liveF]);
   if (S.built === "aide" && S.lastSig === sig && $("#aiv")) return;
   const y = window.scrollY;
   S.built = "aide"; S.lastSig = sig;
-  let h = '<div class="top"><div class="tt"><b>🤝 Assistant</b><small>' + esc(p.name) + '</small></div><div class="row" style="margin:0;flex-wrap:nowrap"><button class="btn ghost sm upd" title="Mettre à jour l\'appli">🔄</button><button class="btn ghost sm" id="aiOut">🚪 Quitter</button></div></div>' +
+  let h = '<div class="top"><div class="tt"><b>🧑‍⚖️ ' + esc((d.me && d.me.n) || "Arbitre") + '</b><small>' + (d.me && !d.me.all ? "Vos équipes : " + esc(d.me.ids.join(", ") || "aucune") : "Toutes les équipes") + '</small></div><div class="row" style="margin:0;flex-wrap:nowrap"><button class="btn ghost sm upd" title="Mettre à jour l\'appli">🔄</button><button class="btn ghost sm" id="aiOut">🚪 Quitter</button></div></div>' +
     '<nav class="tabs"><button data-at="co" class="' + (S.aTab === "co" ? "on" : "") + '">✅ Corrections</button><button data-at="ph" class="' + (S.aTab === "ph" ? "on" : "") + '">📸 Photos des équipes</button></nav><div class="wrap" id="aiv">';
   if (S.aTab === "ph") {
     const n = p.teams.filter((t) => t.ph).length;
@@ -626,6 +666,7 @@ function renderAide(app) {
     const man = st.manches[g.m], state = g.states[g.m];
     const lab = { open: '<span class="chip ok">En cours</span>', closed: '<span class="chip warn">À corriger</span>', published: '<span class="chip">Publiée</span>' }[state] || "";
     h += '<div class="card"><div class="row" style="justify-content:space-between;margin:0"><b>Manche ' + (g.m + 1) + "/" + st.manches.length + " – " + esc(man.title) + "</b>" + lab + "</div>";
+    if (d.me && !d.me.all) h += '<p class="small" style="margin:6px 0 0">🧑‍⚖️ Vous arbitrez <b>' + plural(st.teams.length, "équipe") + "</b> : " + st.teams.map((t) => t.id + ". " + esc(t.name)).join(", ") + "</p>";
     if (state === "open") h += '<p class="small muted">Les réponses arrivent en direct (morceau ' + (g.k + 1) + " / " + man.songs.length + "). Dès que l\'animateur clôt la manche, vous pourrez corriger ici.</p>";
     else {
       const res = d.results[g.m] || {}, doubts = [];
@@ -752,7 +793,7 @@ function renderHome(app) {
     '<div class="roles"><button class="btn big" data-r="anim">🎤 Je suis l\'animateur</button>' +
     '<button class="btn big alt" data-r="dj">🎧 Je suis le DJ</button>' +
     '<button class="btn big" style="background:linear-gradient(90deg,var(--pri),var(--alt))" data-r="combo">🎤🎧 Je suis l\'animateur et le DJ</button>' +
-    '<button class="btn big ghost" data-r="aide">🤝 J\'aide l\'animateur (corrections, photos)</button>' +
+    '<button class="btn big ghost" data-r="aide">🧑‍⚖️ Je suis arbitre (corrections, photos)</button>' +
     '<button class="btn big ghost" data-r="screen">📺 Écran géant</button></div>' +
     "<h2>Je suis une équipe</h2>" +
     (p && p.teams.length
@@ -785,8 +826,8 @@ async function pickRole(r) {
     return login("anim", c);
   }
   if (r === "dj" && !p.djReady) return toast("L'animateur n'a pas encore défini le code DJ", 3500);
-  if (r === "aide" && !p.aideReady) return toast("L'animateur n'a pas encore défini le code assistant (Réglages → Codes d'accès)", 4000);
-  const c = await ask(r === "anim" ? "Code animateur" : r === "aide" ? "Code assistant" : "Code DJ", { numeric: true, type: "tel" });
+  if (r === "aide" && !p.aideReady) return toast("L'animateur n'a pas encore ajouté d'arbitre (Réglages → 🧑‍⚖️ Arbitres)", 4000);
+  const c = await ask(r === "anim" ? "Code animateur" : r === "aide" ? "Code arbitre" : "Code DJ", { numeric: true, type: "tel" });
   if (c) login(r, c);
 }
 
@@ -3984,10 +4025,10 @@ function tabDistrib(v) {
   h += '<div class="card"><h3>🎧 DJ</h3>' + (djUrl
     ? '<div class="qrbox" data-big="dj">' + qrSvg(djUrl) + '</div><p class="center">Code DJ : <b>' + esc(st.codes.dj) + '</b></p><div class="row" style="justify-content:center"><button class="btn ghost" id="pDj">📄 Fiche DJ (QR + playlist)</button><button class="btn ghost" id="cpDj">📋 Copier la playlist</button></div>'
     : '<p class="muted">Définissez d\'abord le code DJ dans Réglages.</p>') + "</div>";
-  const aiUrl = st.codes.aide ? base + "/?r=aide&c=" + encodeURIComponent(st.codes.aide) + ESSAI_Q : null;
-  h += '<div class="card"><h3>🤝 Assistant (corrections, photos)</h3>' + (aiUrl
-    ? '<p class="small muted">Pour la personne qui vous aide : elle scanne ce QR code et peut corriger les réponses douteuses et prendre les photos des équipes pendant la préparation. Elle ne voit jamais le classement.</p><div class="qrbox" data-big="ai">' + qrSvg(aiUrl) + '</div><p class="center">Code assistant : <b>' + esc(st.codes.aide) + "</b></p>"
-    : '<p class="muted small">Vous avez quelqu\'un pour vous aider à corriger et à prendre les photos des équipes ? Définissez un code assistant dans ⚙️ Réglages → Codes d\'accès, son QR code apparaîtra ici.</p>') + "</div>";
+  const arbs = arbList(st), arbUrl = (a) => base + "/?r=aide&c=" + encodeURIComponent(a.c) + ESSAI_Q;
+  h += '<div class="card"><h3>🧑‍⚖️ Arbitres (corrections, photos)</h3>' + (arbs.length
+    ? '<p class="small muted">Chaque arbitre scanne SON QR code : il corrige les réponses de ses équipes et peut prendre les photos des équipes. Il ne voit jamais le classement.</p><div class="qrgrid">' + arbs.map((a, i) => '<div class="it" data-ai="' + i + '"><div class="qrbox">' + qrSvg(arbUrl(a)) + "</div><b>" + esc(a.n) + "</b><br>" + esc(arbTeamsTxt(a)) + '<br><span class="muted">Code ' + esc(a.c) + "</span></div>").join("") + "</div>"
+    : '<p class="muted small">Des amis pour vous aider à corriger et à prendre les photos ? Ajoutez des arbitres dans ⚙️ Réglages → 🧑‍⚖️ Arbitres : leurs QR codes apparaîtront ici.</p>') + "</div>";
   h += '<div class="card"><h3>📺 Écran géant</h3><p class="small">Adresse à taper sur l\'ordinateur du vidéoprojecteur :</p><div class="url">' + esc(scUrl.replace(/^https?:\/\//, "")) + '</div><div class="row"><button class="btn ghost sm" id="cpSc">📋 Copier l\'adresse</button></div><div class="qrbox" data-big="sc">' + qrSvg(scUrl) + '</div><p class="muted small center">À ouvrir sur l\'ordinateur relié au vidéoprojecteur (double-clic = plein écran). Il n\'affiche jamais les points, seulement le podium final si vous le décidez.</p></div>';
   h += '<div class="card"><h3>🎤 Secours animateur</h3><p class="muted small">Pour reprendre la main sur un autre téléphone si le vôtre tombe en panne. Ne le montrez à personne.</p><button class="btn ghost" id="shAnim">Afficher le QR animateur</button><div id="animQr"></div></div>';
   v.innerHTML = h;
@@ -3995,7 +4036,7 @@ function tabDistrib(v) {
   $$("[data-qt]", v).forEach((e) => (e.onclick = () => { const t = st.teams[Number(e.dataset.qt)]; big("Équipe " + t.id + " – " + t.name, teamUrl(t), "Code de secours : <b>" + esc(t.code) + "</b>"); }));
   const bdj = $('[data-big="dj"]', v); if (bdj) bdj.onclick = () => big("DJ", djUrl, "Code DJ : <b>" + esc(st.codes.dj) + "</b>");
   $('[data-big="sc"]', v).onclick = () => big("Écran géant", scUrl);
-  const bai = $('[data-big="ai"]', v); if (bai) bai.onclick = () => big("🤝 Assistant", aiUrl, "Code assistant : <b>" + esc(st.codes.aide) + "</b>");
+  $$("[data-ai]", v).forEach((e) => (e.onclick = () => { const a = arbs[Number(e.dataset.ai)]; big("🧑‍⚖️ " + a.n, arbUrl(a), esc(arbTeamsTxt(a)) + "<br>Code : <b>" + esc(a.c) + "</b>"); }));
   $("#cpSc").onclick = () => copyText(scUrl);
   $("#shAnim").onclick = () => { $("#animQr").innerHTML = '<div class="qrbox">' + qrSvg(base + "/?r=anim&c=" + encodeURIComponent(st.codes.anim) + ESSAI_Q) + '</div><p class="center small">Code animateur : <b>' + esc(st.codes.anim) + "</b></p>"; };
   const on = (id, fn) => { const e = $("#" + id); if (e) e.onclick = fn; };
@@ -4045,7 +4086,7 @@ function tabReglages(v) {
     '<div class="card keep"><h3>🧠 Morceaux déjà joués</h3><p class="small">' + plural(((S.data && S.data.played) || []).length, "morceau joué", "morceaux joués") + ' lors des parties précédentes. Au tirage au sort, l\'appli prend d\'abord des morceaux jamais joués.</p><button class="btn ghost" id="rPlayed">🧹 Oublier l\'historique</button></div>' +
     '<div class="card keep"><h3>Codes d\'accès</h3><div class="row"><span class="grow">Code animateur : <b>' + esc(st.codes.anim) + '</b></span><button class="btn ghost sm" id="rCA">Changer</button></div>' +
     '<div class="row"><span class="grow">Code DJ : <b>' + (st.codes.dj ? esc(st.codes.dj) : '<span style="color:var(--ko)">non défini</span>') + '</b></span><button class="btn ghost sm" id="rCD">' + (st.codes.dj ? "Changer" : "Définir") + "</button></div>" +
-    '<div class="row"><span class="grow">Code assistant 🤝 : <b>' + (st.codes.aide ? esc(st.codes.aide) : '<span class="muted">non défini</span>') + '</b></span><button class="btn ghost sm" id="rCH">' + (st.codes.aide ? "Changer" : "Définir") + '</button></div><p class="muted small">L\'assistant aide à corriger les réponses et prend les photos des équipes, sur son propre téléphone. Il ne voit jamais le classement.</p></div>' +
+    "</div>" + arbCard(st) +
     '<div class="card keep" id="sndCard"><h3>🔈 Son</h3><label class="row"><input type="checkbox" id="rSS" style="width:auto"' + (st.soundScreen ? " checked" : "") + '><span style="flex:1">📺 <b>Le son sort de l\'écran géant</b> (extraits, bruitages, ambiance) : par le câble HDMI du dongle TV ou de l\'ordinateur, vers le vidéoprojecteur ou la télé.</span></label><p class="muted small">Plus besoin de brancher un téléphone à la sono : tous les téléphones deviennent des télécommandes. Sinon, le son sort du téléphone coché « 📻 Les sons sortent de CE téléphone ». Sur un ordinateur ou le navigateur du vidéoprojecteur, cliquez une fois sur l\'écran géant pour autoriser le son (l\'appli TV n\'en a pas besoin).</p></div>' +
     '<div class="card keep"><h3>🎲 Options de jeu</h3><label class="row"><input type="checkbox" id="rSpd" style="width:auto"' + (st.speed ? " checked" : "") + '><span style="flex:1">⚡ <b>Bonus de rapidité</b> : +1 point à l\'équipe qui trouve le titre en premier (pour chaque morceau)</span></label><label class="row"><input type="checkbox" id="rJk" style="width:auto"' + (st.jokers ? " checked" : "") + '><span style="flex:1">🃏 <b>Jokers</b> : chaque équipe a un joker ×2 (sur une manche) et un indice (premières lettres), une seule fois chacun</span></label><p class="muted small">Pris en compte au lancement de la partie, et expliqués dans les règles.</p></div>' +
     '<div class="card keep"><h3>Noms d\'équipe</h3><label class="row"><input type="checkbox" id="rTN" style="width:auto"' + (st.teamNames !== false ? " checked" : "") + '> Les chefs d\'équipe choisissent leur nom sur leur téléphone (avant le début de la partie)</label><p class="muted small">Sinon, les noms tirés au sort (modifiables dans Équipes) sont gardés.</p></div>' +
@@ -4078,8 +4119,7 @@ function tabReglages(v) {
     if (c == null) return; if (c.length < 3) return toast("3 caractères minimum");
     if (kind === "anim" && c === st.codes.dj) return toast("Le code animateur doit être différent du code DJ");
     if (kind === "dj" && c === st.codes.anim) return toast("Le code DJ doit être différent du code animateur");
-    if (kind === "aide" && (c === st.codes.anim || c === st.codes.dj)) return toast("Le code assistant doit être différent des codes animateur et DJ");
-    if (kind !== "aide" && c === st.codes.aide) return toast("Ce code est déjà celui de l'assistant");
+    if (arbList(st).some((a) => a.c === c)) return toast("Ce code est déjà celui d'un arbitre");
     const codes = Object.assign({}, st.codes); codes[kind] = c;
     try {
       await api("/setup", { method: "POST", body: { setup: { codes }, partial: true } });
@@ -4087,7 +4127,7 @@ function tabReglages(v) {
       toast("Code enregistré ✓"); tabReglages(v); pollNow();
     } catch (e) { toast(e.message); }
   };
-  $("#rCA").onclick = () => setCode("anim"); $("#rCD").onclick = () => setCode("dj"); $("#rCH").onclick = () => setCode("aide");
+  $("#rCA").onclick = () => setCode("anim"); $("#rCD").onclick = () => setCode("dj"); bindArb(st, v);
   $("#rExp").onclick = () => {
     const cfg = { app: "blindtest", v: 1, name: st.name, scoring: st.scoring, extractSec: st.extractSec, answerSec: st.answerSec, manches: st.manches, teams: st.teams };
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(cfg, null, 1)], { type: "application/json" })); a.download = "blind-test-config.json"; a.click();
