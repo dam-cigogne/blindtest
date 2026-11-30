@@ -550,7 +550,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-11-30-06h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
+const APP_V = "2026-11-30-07h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
 function appVersionCheck(p) {
   if (!p || !p.app || p.app === APP_V || S.appWarned) return;
   const r = S.sess && S.sess.role;
@@ -607,10 +607,14 @@ function nextWithUndo(doAct) {
 /* ================= 🧑‍⚖️ Arbitres ================= */
 function arbList(st) { const l = (st.aides || []).slice(); if (st.codes && st.codes.aide && !l.some((a) => a.c === st.codes.aide)) l.push({ n: "Arbitre", c: st.codes.aide, t: "" }); return l; }
 function arbTeamsTxt(a) { const t = String(a.t || "").trim(); return t ? "Équipes " + t.replace(/-/g, " à ") : "Toutes les équipes"; }
+async function setArbOff(off, after) {
+  try { await api("/setup", { method: "POST", body: { setup: { arbOff: off }, partial: true } }); if (S.draft) S.draft.arbOff = off; if (S.data && S.data.setup) S.data.setup.arbOff = off; toast(off ? "Pas d'arbitre ce soir : vous corrigez seul" : "🧑‍⚖️ Arbitres activés"); S.lastSig = ""; if (after) after(); else renderTab(); pollNow(); } catch (e) { toast(e.message); }
+}
 function arbCard(st) {
   const l = arbList(st);
   return '<div class="card keep"><h3>🧑‍⚖️ Arbitres (corrections, photos)</h3><p class="muted small">Des amis vous aident : chacun a son code et ses équipes (ex. l\'un corrige les équipes 1 à 5, l\'autre 6 à 10). Ils corrigent les réponses douteuses et prennent les photos des équipes. Vous voyez toujours tout, et ils ne voient jamais le classement.</p>' +
     (l.length ? l.map((a, i) => '<div class="row" style="border-top:1px solid var(--line);padding-top:6px"><span class="grow"><b>' + esc(a.n) + "</b> · code <b>" + esc(a.c) + '</b><br><span class="small muted">' + esc(arbTeamsTxt(a)) + '</span></span><button class="btn ghost sm" data-ae="' + i + '">✏️</button><button class="btn ghost sm" data-ad="' + i + '">🗑</button></div>').join("") : '<p class="small">Aucun arbitre pour l\'instant : vous corrigez seul.</p>') +
+    (l.length ? '<label class="row" style="border-top:1px solid var(--line);padding-top:6px"><input type="checkbox" id="arOn" style="width:auto"' + (st.arbOff ? "" : " checked") + '><span style="flex:1"><b>Arbitres ce soir</b> (décochez pour corriger seul : leurs QR codes ne marchent plus et les règles n\'en parlent pas)</span></label>' : "") +
     '<div class="row"><button class="btn ghost" id="arAdd">➕ Ajouter un arbitre</button>' + (l.length >= 2 && st.teams.length ? '<button class="btn ghost" id="arSplit">⚖️ Répartir les équipes entre eux</button>' : "") + "</div></div>";
 }
 function bindArb(st, v) {
@@ -633,6 +637,7 @@ function bindArb(st, v) {
     });
   };
   $("#arAdd").onclick = () => edit(null);
+  if ($("#arOn")) $("#arOn").onchange = (e) => setArbOff(!e.target.checked, () => tabReglages(v));
   $$("[data-ae]", v).forEach((b) => (b.onclick = () => edit(Number(b.dataset.ae))));
   $$("[data-ad]", v).forEach((b) => (b.onclick = async () => { const l = arbList(st), a = l[Number(b.dataset.ad)]; if (await confirmBox("Retirer l'arbitre <b>" + esc(a.n) + "</b> ? Son QR code ne marchera plus.", "Retirer", true)) save(l.filter((_, j) => j !== Number(b.dataset.ad)), "Arbitre retiré"); }));
   if ($("#arSplit")) $("#arSplit").onclick = async () => {
@@ -2079,7 +2084,7 @@ function teamsScreenHtml(p) {
 function renderScreen(app) {
   const p = S.pub;
   if (!p) { if (S.built !== "screen") { app.innerHTML = '<div class="pad center muted">Connexion…</div>'; S.built = "screen"; } return; }
-  const sig = JSON.stringify([p.name, p.status, p.m, p.k, p.started, p.teams.map((t) => t.name), p.manches.map((m) => [m.state, m.title, m.mult, m.n]), p.ranking, p.rankAt, p.reveal, p.showRules, p.showTeams, p.showQr, p.teams.map((t) => t.joined && t.named), p.teams.map((t) => t.members.length), p.scoring, p.extractSec, p.answerSec, p.tbShow, p.finView, p.podStep, p.podbg, p.showPhoto, p.teams.map((t) => t.ph), p.stats]);
+  const sig = JSON.stringify([p.name, p.status, p.m, p.k, p.started, p.teams.map((t) => t.name), p.manches.map((m) => [m.state, m.title, m.mult, m.n]), p.ranking, p.rankAt, p.reveal, p.showRules, p.showTeams, p.showQr, p.teams.map((t) => t.joined && t.named), p.teams.map((t) => t.members.length), p.scoring, p.extractSec, p.answerSec, p.tbShow, p.finView, p.podStep, p.podbg, p.showPhoto, p.teams.map((t) => t.ph), p.stats, p.arbs]);
   if (S.podCtl && p.podLand && p.podLand === S.podCtl.step) { S.podCtl.ctl.land(); S.podCtl = null; }
   if (S.intro && p.landed && p.landed === S.intro.key) { S.intro.ctl.land(); S.intro = null; } // « Dans le classement ! » touché par l'animateur // « Sur le podium ! » touché par l'animateur
   if (S.built === "screen" && S.lastSig === sig) return;
@@ -2402,6 +2407,9 @@ function tabJeu(v) {
         const txt = k.st === "ok" ? "Extraits vérifiés : " + k.c.ok + " / " + k.n + " OK" : k.st === "warn" ? "Extraits vérifiés : " + k.c.ok + " ✓ · " + k.c.w + " ⚠️ à écouter" : k.st === "bad" ? "Extraits vérifiés : " + k.c.b + " ✗ illisible(s) à remplacer" : k.st === "old" ? "Extraits à revérifier (morceaux modifiés depuis)" : "Extraits pas encore vérifiés (" + k.n + " morceaux)";
         return '<li class="' + cls + '">' + (k.st === "ok" ? "✓" : k.st === "warn" ? "⚠️" : "✗") + " " + txt + (k.st !== "ok" ? ' <button class="btn alt sm" id="gChk" style="margin-left:6px">🔊 Vérifier maintenant</button>' : ' <button class="btn ghost sm" id="gChk" style="margin-left:6px">Revérifier</button>') + "</li>"; })() +
       (okT ? (() => { const r = p.teams.filter((t) => t.joined && t.named).length; return '<li class="' + (r === p.teams.length ? "ok" : "") + '">' + (r === p.teams.length ? "✓" : "⏳") + " Équipes prêtes sur leur téléphone : " + r + " / " + p.teams.length + "</li>"; })() : "") +
+      (() => { const l = arbList(S.draft || st), off = !!(S.draft || st).arbOff;
+        return '<li class="ok">🧑‍⚖️ Arbitres ce soir : <b>' + (!l.length ? "non, vous corrigez seul" : off ? "non (désactivés)" : "oui, " + l.map((a) => esc(a.n) + " (" + esc(arbTeamsTxt(a).toLowerCase()) + ")").join(", ")) + "</b>" +
+          (l.length ? ' <button class="btn ' + (off ? "alt" : "ghost") + ' sm" id="gArb" style="margin-left:6px">' + (off ? "✓ Activer" : "Désactiver") + "</button>" : ' <button class="btn ghost sm" id="gArbAdd" style="margin-left:6px">➕ Ajouter des arbitres</button>') + "</li>"; })() +
       (LS.get("bt_combo", false) ? '<li class="ok">✓ Vous êtes aussi le DJ (playlist : onglet Manches → Copier)</li>' : '<li class="' + (p.djReady ? "ok" : "") + '">' + (p.djReady ? "✓" : "✗") + " Code DJ " + (p.djReady ? "défini" : "à définir (Réglages)") + "</li>") +
       (p.podbg ? '<li class="warn">⚠️ 🎨 Décor du podium : <b>votre image</b> <img src="/api/podbg?v=' + p.podbg + (ESSAI ? "&essai=1" : "") + '" style="height:42px;border-radius:6px;vertical-align:middle;margin:0 4px"> c\'est bien elle qui doit s\'afficher ce soir ? <button class="btn alt sm" id="gPbg" style="margin-left:6px">🎨 Changer / retirer</button></li>'
         : '<li class="ok">✓ 🎨 Décor du podium : décor de scène de l\'appli <button class="btn ghost sm" id="gPbg" style="margin-left:6px">Mettre mon image</button></li>') +
@@ -2421,6 +2429,8 @@ function tabJeu(v) {
     $("#gQr").onclick = () => goQr(st.teams.length <= 12 ? "all" : "one", 0);
     $("#gTeams").onclick = async () => { S.teamsMode = true; await gameAct("showTeams", { show: true }); S.lastSig = ""; renderTab(); pgTo(0); };
     $("#gChk").onclick = () => runCheck(v);
+    if ($("#gArb")) $("#gArb").onclick = () => setArbOff(!(S.draft || st).arbOff);
+    if ($("#gArbAdd")) $("#gArbAdd").onclick = () => { const b = document.querySelector('.tabs button[data-tab="reglages"]'); if (b) b.click(); setTimeout(() => { const c = $("#arAdd"); if (c) { c.scrollIntoView({ block: "center" }); c.click(); } }, 400); };
     if ($("#gPbg")) $("#gPbg").onclick = () => goPodbg();
     $("#gStart").onclick = async () => { if (!(await checkBeforeStart(v))) return; if (await confirmBox("Démarrer la partie ? Les réponses d'un éventuel essai précédent seront effacées.", "Démarrer")) gameAct("start"); };
     return;
@@ -2522,6 +2532,7 @@ function rulesHtml(p, screen) {
   const film = M.map((m, i) => ({ m, i })).filter((x) => x.m.label2 && x.m.label2 !== "Artiste");
   const bonus = M.map((m, i) => ({ m, i })).filter((x) => x.m.mult > 1);
   const say = (t) => '<div class="say muted small">🎤 ' + t + "</div>";
+  const arbs = p.arbs || [], ref = arbs.length ? (arbs.length > 1 ? "les arbitres" : "l'arbitre") : "l'animateur";
   let h = '<div class="rules"><h3>🎵 Bienvenue au blind test' + (p.name && p.name !== "Blind test" ? " – " + esc(p.name) : "") + " !</h3><ol>";
   h += "<li><b>Les équipes</b> : vous êtes " + plural(p.teams.length, "équipe") + ". Le chef d'équipe scanne le QR code de sa feuille : c'est lui qui tape les réponses sur son téléphone, toute l'équipe l'aide.</li>";
   h += "<li><b>Le déroulé</b> : " + plural(M.length, "manche") + (sameN ? " de " + plural(M[0].n, "morceau", "morceaux") : "") + ", soit " + plural(nS, "morceau", "morceaux") + ". Pour chaque morceau : <b>" + (p.extractBase || p.extractSec) + " secondes de musique</b>, puis <b>" + p.answerSec + " secondes de silence</b> pour écrire. ⏱ <b>Quand la musique est passée, c'est passé</b> : dès que le morceau suivant commence, la réponse précédente est verrouillée.</li>";
@@ -2532,9 +2543,10 @@ function rulesHtml(p, screen) {
     const what = film.every((x) => /film/i.test(x.m.label2)) ? "film ou dessin animé" : film.every((x) => /s[ée]rie/i.test(x.m.label2)) ? "série ou émission" : "film, dessin animé, série ou émission";
     h += "<li><b>🎬 Manche" + (film.length > 1 ? "s " : " ") + film.map((x) => (x.i + 1) + " – " + esc(x.m.title)).join(", ") + "</b> : on ne demande <b>qu'une seule chose, le nom du " + what + "</b> d'où vient la musique. Pas le titre de la chanson, pas le chanteur. Une bonne réponse rapporte " + pts(both) + "." +
       "<br>👉 <b>La saga compte</b> : pour la musique de Rocky, « Rocky », « Rocky 4 » ou « Rocky Balboa » sont tous bons. Pareil pour « Star Wars » ou « La Guerre des étoiles », « Shrek 2 » pour Shrek…" +
-      "<br>👉 Une réponse trop vague (« Le Roi » pour « Le Roi Lion ») : c'est l'animateur qui tranche.</li>";
+      "<br>👉 Une réponse trop vague (« Le Roi » pour « Le Roi Lion ») : " + (arbs.length > 1 ? "ce sont les arbitres qui tranchent" : "c'est " + ref + " qui tranche") + ".</li>";
   }
-  h += "<li><b>Orthographe</b> : les fautes de frappe sont tolérées (« Aladin » pour « Aladdin », c'est bon). En cas de doute, c'est l'animateur qui tranche.</li>";
+  if (arbs.length) h += "<li><b>🧑‍⚖️ " + (arbs.length > 1 ? arbs.length + " arbitres" : "Un arbitre") + "</b> : ce soir, " + (arbs.length > 1 ? arbs.slice(0, -1).map(esc).join(", ") + " et " + esc(arbs[arbs.length - 1]) + " vérifient" : esc(arbs[0]) + " vérifie") + " vos réponses. Leur décision est sans appel 😉</li>";
+  h += "<li><b>✍️ Attention à l'orthographe !</b> L'appli pardonne une petite faute de frappe, mais une réponse mal écrite n'est pas forcément acceptée : <b>" + ref + (arbs.length > 1 ? " ne sont pas obligés" : " n'est pas obligé") + " d'accepter une mauvaise orthographe</b>. Soignez vos réponses !</li>";
   if (p.speed) h += "<li><b>⚡ Bonus de rapidité</b> : pour chaque morceau, l'équipe qui a trouvé le titre la première gagne <b>1 point de plus</b>. Tapez vite !</li>";
   if (p.jokers) h += "<li><b>🃏 Jokers</b> : chaque équipe a deux jokers, utilisables une seule fois : <b>×2</b> (tous les points d'une manche comptent double, à jouer pendant la manche) et <b>💡 indice</b> (la première lettre de chaque mot du morceau en cours).</li>";
   h += "<li><b>Fair-play</b> : pas de Shazam ni de recherche internet, le téléphone sert uniquement à répondre.</li>";

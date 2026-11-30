@@ -10,7 +10,7 @@ const json = (o, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-const APP_V = "2026-11-30-06h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
+const APP_V = "2026-11-30-07h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
 const defaultSetup = () => ({
   name: "Blind test",
   codes: { anim: null, dj: null },
@@ -258,7 +258,7 @@ export class Soiree extends DurableObject {
       return c.dj && code === c.dj ? "dj" : null;
     }
     // 🤝 assistant : corrige les réponses et prend les photos d'équipe (ne voit jamais le classement)
-    if (role === "aide") return this.aideOf(code) ? "aide" : null;
+    if (role === "aide") return !this.setup.arbOff && this.aideOf(code) ? "aide" : null;
     if (role === "team") {
       const t = this.setup.teams.find((x) => x.id === teamId);
       return t && String(t.code).toUpperCase() === code.toUpperCase() ? "team" : null;
@@ -409,7 +409,9 @@ export class Soiree extends DurableObject {
       name: setup.name,
       needInit: !setup.codes.anim,
       djReady: !!setup.codes.dj,
-      aideReady: this.aidesList().length > 0,
+      aideReady: !setup.arbOff && this.aidesList().length > 0,
+      // 🧑‍⚖️ arbitres de la soirée (prénoms), annoncés dans les règles ; vide = l'animateur corrige seul
+      arbs: setup.arbOff ? [] : this.aidesList().map((a) => a.n),
       // joined = l'équipe a scanné son QR code ; named = elle a choisi son nom (prête)
       teams: setup.teams.map((t) => ({ id: t.id, name: t.name, members: t.members, joined: !!this.seen[t.code], ph: this.photos[t.code] || 0, named: setup.teamNames === false || !/^Équipe \d+$/.test(t.name) })),
       status: game.status,
@@ -738,6 +740,7 @@ export class Soiree extends DurableObject {
       }
       if (typeof s.teamNames === "boolean") this.setup.teamNames = s.teamNames;
       if (typeof s.soundScreen === "boolean") this.setup.soundScreen = s.soundScreen;
+      if (typeof s.arbOff === "boolean") this.setup.arbOff = s.arbOff;
       if (typeof s.speed === "boolean") this.setup.speed = s.speed;
       if (typeof s.jokers === "boolean") this.setup.jokers = s.jokers;
       if (s.sfxSet && typeof s.sfxSet === "object") { // vrais bruitages choisis par l'animateur
