@@ -558,7 +558,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-11-30-14h";
+const APP_V = "2026-11-30-15h";
 // 🔍 Pas de zoom involontaire (pincement à deux doigts, double toucher, champ de saisie) ; si l'écran est quand même zoomé, il revient à la normale
 (function () {
   ["gesturestart", "gesturechange"].forEach((ev) => document.addEventListener(ev, (e) => e.preventDefault(), { passive: false }));
@@ -573,8 +573,8 @@ function appVersionCheck(p) {
   if (!p || !p.app || p.app === APP_V || S.appWarned) return;
   const r = S.sess && S.sess.role;
   if (new URLSearchParams(location.search).get("v") === p.app) return; // déjà rechargé pour cette version
-  if (r === "screen") { S.appWarned = true; location.replace(location.pathname + "?v=" + encodeURIComponent(p.app) + location.hash); return; }
-  S.appWarned = true; S.verShown = false; checkVersion("force-" + p.app);
+  if (r === "screen") { S.appWarned = true; freshReload(p.app); return; }
+  S.appWarned = true; S.verShown = false; S.wantApp = p.app; checkVersion("force-" + p.app);
 }
 function checkVersion(v) {
   if (!v) return;
@@ -585,8 +585,14 @@ function checkVersion(v) {
   S.verShown = true;
   const b = document.createElement("div"); b.id = "verBar";
   b.innerHTML = "🔄 Nouvelle version de l'appli : touchez ici pour mettre à jour";
-  b.onclick = () => location.reload();
+  b.onclick = () => freshReload(S.wantApp || "");
   document.body.appendChild(b);
+}
+// 🔄 rechargement qui contourne le cache (Safari / appli sur l'écran d'accueil) en gardant le lien (équipe, essai…)
+function freshReload(app) {
+  const q = new URLSearchParams(location.search);
+  if (app) q.set("v", app); q.set("r", String(Date.now()).slice(-6));
+  location.replace(location.pathname + "?" + q.toString() + location.hash);
 }
 function pollNow() { clearTimeout(pollT); poll(); }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { pollNow(); wake(); } });

@@ -11,7 +11,7 @@ const json = (o, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-const APP_V = "2026-11-30-14h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
+const APP_V = "2026-11-30-15h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
 const defaultSetup = () => ({
   name: "Blind test",
   codes: { anim: null, dj: null },
@@ -187,6 +187,12 @@ export default {
       const name = request.headers.get("x-essai") === "1" || ((url.pathname === "/api/photo" || url.pathname === "/api/podbg") && url.searchParams.get("essai") === "1") ? "essai" : "main";
       const stub = env.SOIREE.get(env.SOIREE.idFromName(name));
       return stub.fetch(request);
+    }
+    // la page de l'appli n'est jamais gardée en cache : une mise à jour arrive tout de suite (iPhone, iPad, écran d'accueil)
+    if (url.pathname === "/" || url.pathname === "/index.html") {
+      const r = await env.ASSETS.fetch(request), h = new Headers(r.headers);
+      h.set("cache-control", "no-store, no-cache, must-revalidate, max-age=0"); h.delete("etag");
+      return new Response(r.body, { status: r.status, headers: h });
     }
     return env.ASSETS.fetch(request);
   },
