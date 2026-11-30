@@ -154,6 +154,8 @@ export function judgeWork(typed, work, aliases) {
 // Jugement d'un morceau: ans = {t, a}, song = {t, a, at:[], aa:[]} ; one = manche à une seule réponse (film / série)
 export function judgeSong(ans, song, one) {
   const a = ans || {};
+  // 🎬 « titre + film » : deux cases, la 2e jugée comme un nom de film (la saga compte)
+  if (one === "both") return { t: judgeTitle(a.t || "", song.t, song.at), a: judgeWork(String(a.a || ""), song.a, song.aa) };
   if (one) {
     const typed = String(a.a || "").trim() || String(a.t || "");
     const r = judgeWork(typed, song.a, song.aa);

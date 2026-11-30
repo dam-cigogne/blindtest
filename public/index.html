@@ -550,7 +550,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-11-30-07h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
+const APP_V = "2026-11-30-08h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
 function appVersionCheck(p) {
   if (!p || !p.app || p.app === APP_V || S.appWarned) return;
   const r = S.sess && S.sess.role;
@@ -726,11 +726,11 @@ function qrSvg(text) {
 function baseUrl() { return ((S.draft && S.draft.baseUrl) || location.origin).replace(/\/+$/, ""); }
 function screenUrl() { return baseUrl() + (ESSAI ? "/ecran-essai" : "/ecran"); }
 // manche « Films / Séries » : une seule réponse (le nom de l'œuvre), qui vaut titre + artiste
-const oneM = (m) => !!m && (m.label2 || "Artiste") !== "Artiste";
+const oneM = (m) => !!m && (m.label2 || "Artiste") !== "Artiste" && !m.both;
 function teamUrl(t) { return baseUrl() + "/?t=" + t.id + "&c=" + encodeURIComponent(t.code) + ESSAI_Q; }
 // ---- PDF : fichier à imprimer / enregistrer / partager (marche aussi dans l'appli installée sur iPhone) ----
 function pdfCtx(st, djUrl) {
-  const p = Object.assign({}, S.pub || {}, { name: st.name, scoring: st.scoring, extractSec: st.extractSec, answerSec: st.answerSec, teams: st.teams, manches: st.manches.map((m) => ({ title: m.title, mult: m.mult || 1, n: m.songs.length, label2: m.label2 })) });
+  const p = Object.assign({}, S.pub || {}, { name: st.name, scoring: st.scoring, extractSec: st.extractSec, answerSec: st.answerSec, teams: st.teams, manches: st.manches.map((m) => ({ title: m.title, mult: m.mult || 1, n: m.songs.length, label2: m.label2, both: !!m.both })) });
   const box = document.createElement("div"); box.innerHTML = rulesHtml(p, false);
   const items = $$("ol > li", box).map((li) => { $$("table", li).forEach((tb) => { const txt = $$("tr", tb).map((tr) => "\n   • " + $$("td", tr).map((x) => x.textContent.trim()).join(" : ")).join("") + "\n"; tb.replaceWith(document.createTextNode(txt)); }); $$("br", li).forEach((b) => b.replaceWith(document.createTextNode("\n"))); return li.textContent.replace(/[ \t]+/g, " ").replace(/\n\s*/g, "\n").trim(); });
   const title = (($("h3", box) || {}).textContent || "Les règles du jeu").trim(), end = (($("p", box) || {}).textContent || "").trim();
@@ -909,6 +909,7 @@ function buildForm(m, man, server, runId) {
   }
   const one = !!man.one, inp = (c, ph, val) => '<input class="' + c + '" placeholder="' + esc(ph) + '" value="' + esc(val) + '" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="100">';
   $("#tForm").innerHTML = '<h2 style="margin:16px 12px 4px">Manche ' + (m + 1) + " – " + esc(man.title) + (man.mult > 1 ? ' <span class="chip warn">points ×' + man.mult + "</span>" : "") + "</h2>" +
+    (man.both ? '<p class="small" style="margin:4px 12px"><b>🎬 Deux réponses : le titre de la chanson et le nom du ' + esc(man.label2.toLowerCase()) + '.</b> La saga compte : « Rocky » ou « Rocky 4 », c\'est pareil.</p>' : "") +
     (one ? '<p class="small" style="margin:4px 12px"><b>🎬 Une seule réponse : le nom du ' + esc(man.label2.toLowerCase()) + '.</b> Pas besoin du titre de la chanson. La saga compte : « Rocky » ou « Rocky 4 », c\'est pareil.</p>' : "") +
     '<p class="muted small" style="margin:0 12px">Écrivez pendant la musique et le silence qui suit. ⏱ Dès que le morceau suivant commence, la réponse est verrouillée 🔒 : quand la musique est passée, c\'est passé !</p>' +
     vals.map((v, i) => '<div class="arow' + (one ? " one" : "") + '" data-i="' + i + '"><div class="anum">' + (i + 1) + '<span class="alk"></span></div><div class="ains">' +
@@ -2238,7 +2239,7 @@ function livePanel() {
   if (g.status !== "running" || !man) { el.innerHTML = '<p class="muted small">Les réponses apparaîtront ici pendant la partie.</p>'; return; }
   const state = g.states[g.m], closed = state !== "open";
   const src = closed ? (d.results[g.m] || {}) : (d.live || {}), ans = (d.answers || {})[g.m] || {};
-  const one = (man.label2 || "Artiste") !== "Artiste", n = man.songs.length;
+  const one = oneM(man), n = man.songs.length;
   if (S.liveM !== g.m) { S.liveM = g.m; S.liveF = true; }
   if (S.liveF !== false) S.liveK = closed ? (S.liveK != null && S.liveK < n ? S.liveK : g.k) : g.k;
   const k = Math.min(S.liveK || 0, n - 1), sg = man.songs[k];
@@ -2529,7 +2530,8 @@ function rulesHtml(p, screen) {
   const nS = M.reduce((a, m) => a + m.n, 0);
   const max = M.reduce((a, m) => a + m.n * both * (m.mult || 1), 0);
   const sameN = M.length && M.every((m) => m.n === M[0].n);
-  const film = M.map((m, i) => ({ m, i })).filter((x) => x.m.label2 && x.m.label2 !== "Artiste");
+  const film = M.map((m, i) => ({ m, i })).filter((x) => x.m.label2 && x.m.label2 !== "Artiste" && !x.m.both);
+  const filmB = M.map((m, i) => ({ m, i })).filter((x) => x.m.label2 && x.m.label2 !== "Artiste" && x.m.both);
   const bonus = M.map((m, i) => ({ m, i })).filter((x) => x.m.mult > 1);
   const say = (t) => '<div class="say muted small">🎤 ' + t + "</div>";
   const arbs = p.arbs || [], ref = arbs.length ? (arbs.length > 1 ? "les arbitres" : "l'arbitre") : "l'animateur";
@@ -2546,6 +2548,7 @@ function rulesHtml(p, screen) {
       "<br>👉 Une réponse trop vague (« Le Roi » pour « Le Roi Lion ») : " + (arbs.length > 1 ? "ce sont les arbitres qui tranchent" : "c'est " + ref + " qui tranche") + ".</li>";
   }
   if (arbs.length) h += "<li><b>🧑‍⚖️ " + (arbs.length > 1 ? arbs.length + " arbitres" : "Un arbitre") + "</b> : ce soir, " + (arbs.length > 1 ? arbs.slice(0, -1).map(esc).join(", ") + " et " + esc(arbs[arbs.length - 1]) + " vérifient" : esc(arbs[0]) + " vérifie") + " vos réponses. Leur décision est sans appel 😉</li>";
+  if (filmB.length) h += "<li><b>🎬 Manche" + (filmB.length > 1 ? "s " : " ") + filmB.map((x) => (x.i + 1) + " – " + esc(x.m.title)).join(", ") + "</b> : deux réponses, <b>le titre de la chanson</b> (" + pts(sc.title) + ") et <b>le nom du " + esc(filmB[0].m.label2.toLowerCase()) + "</b> (" + pts(sc.artist) + "). La saga compte : « Rocky » ou « Rocky 4 », c'est pareil.</li>";
   h += "<li><b>✍️ Attention à l'orthographe !</b> L'appli pardonne une petite faute de frappe, mais une réponse mal écrite n'est pas forcément acceptée : <b>" + ref + (arbs.length > 1 ? " ne sont pas obligés" : " n'est pas obligé") + " d'accepter une mauvaise orthographe</b>. Soignez vos réponses !</li>";
   if (p.speed) h += "<li><b>⚡ Bonus de rapidité</b> : pour chaque morceau, l'équipe qui a trouvé le titre la première gagne <b>1 point de plus</b>. Tapez vite !</li>";
   if (p.jokers) h += "<li><b>🃏 Jokers</b> : chaque équipe a deux jokers, utilisables une seule fois : <b>×2</b> (tous les points d'une manche comptent double, à jouer pendant la manche) et <b>💡 indice</b> (la première lettre de chaque mot du morceau en cours).</li>";
@@ -3694,7 +3697,7 @@ function tabManches(v) {
       '<div class="row"><span class="muted small">🎚 Niveau :</span><select class="mlvl" style="flex:1">' + LV.map((l, k) => '<option value="' + k + '"' + ((m.lvl || 0) === k ? " selected" : "") + ">" + (l[0] ? l[0] + " " : "") + l[1] + "</option>").join("") + "</select></div>" +
       '<div class="row"><span class="muted small">🎛 Effet :</span><select class="mfx" style="flex:1">' + FX.map(([k, l]) => '<option value="' + k + '"' + ((m.fx || "") === k ? " selected" : "") + ">" + l + "</option>").join("") + "</select></div>" +
       '<div class="row"><span class="muted small">🎶 Ambiance correction :</span><select class="mamb" style="flex:1">' + tubeOpts(m.amb) + "</select></div>" +
-      '<div class="row"><span class="muted small">On devine :</span><select class="ml2" style="flex:1">' + [["Artiste", "le titre + l\'artiste"], ["Film ou dessin animé", "🎬 le film / dessin animé seulement"], ["Jeu vidéo", "🎮 le jeu vidéo seulement"], ["Série ou émission", "📺 la série / l\'émission seulement"]].map(([k, l]) => '<option value="' + k + '"' + ((m.label2 || "Artiste") === k ? " selected" : "") + ">" + l + "</option>").join("") + "</select></div>" +
+      '<div class="row"><span class="muted small">On devine :</span><select class="ml2" style="flex:1">' + [["Artiste", "le titre + l\'artiste"], ["Film ou dessin animé", "🎬 le film / dessin animé seulement"], ["Film ou dessin animé|both", "🎬 le titre + le film / dessin animé"], ["Jeu vidéo", "🎮 le jeu vidéo seulement"], ["Série ou émission", "📺 la série / l\'émission seulement"]].map(([k, l]) => '<option value="' + k + '"' + ((m.label2 || "Artiste") + (m.both ? "|both" : "") === k ? " selected" : "") + ">" + l + "</option>").join("") + "</select></div>" +
       (m.songs.length ? m.songs.map((s, j) => songCard(s, j, m)).join("") : '<p class="muted small" style="padding:8px 0">Aucun morceau : « 🎲 Tirer au sort » ou « + Morceau vide ».</p>') +
       '<div class="row"><button class="btn ghost sm" data-a="draw">🎲 Tirer au sort</button><button class="btn ghost sm" data-a="addlib">+ Morceau du style</button><button class="btn ghost sm" data-a="adds">+ Morceau vide</button></div></div>';
   });
@@ -3769,7 +3772,7 @@ function tabManches(v) {
       });
       return;
     }
-    if (cl.contains("msty")) { const od = m.dz; m.theme = e.target.value; delete m.dz; const th = themeById(m.theme); if (th) { m.label2 = th.label2; if (!m.title || LIB.themes.some((t) => t.title === m.title) || /^Nouvelle manche/.test(m.title) || (od && m.title === od.slice(0, 60))) m.title = th.title; } saveDraft(); tabManches(v); }
+    if (cl.contains("msty")) { const od = m.dz; m.theme = e.target.value; delete m.dz; const th = themeById(m.theme); if (th) { m.label2 = th.label2; delete m.both; if (!m.title || LIB.themes.some((t) => t.title === m.title) || /^Nouvelle manche/.test(m.title) || (od && m.title === od.slice(0, 60))) m.title = th.title; } saveDraft(); tabManches(v); }
     else if (cl.contains("mmul")) { m.mult = Number(e.target.value); saveDraft(); }
     else if (cl.contains("mfx")) { m.fx = e.target.value || undefined; saveDraft(true); tabManches(v); toast(m.fx ? "🎛 Effet : " + FX.find((x) => x[0] === m.fx)[1] + " (▶ pour écouter)" : "Effet retiré"); }
     else if (cl.contains("mlvl")) {
@@ -3779,7 +3782,7 @@ function tabManches(v) {
       else m.songs = lvApply(m.songs, L); // on garde les morceaux, on adapte le passage et la durée
       saveDraft(true); tabManches(v); toast("🎚 Niveau : " + LV[L][1]);
     }
-    else if (cl.contains("ml2")) { m.label2 = e.target.value; saveDraft(); tabManches(v); }
+    else if (cl.contains("ml2")) { const [l2, b2] = e.target.value.split("|"); m.label2 = l2; if (b2) m.both = true; else delete m.both; saveDraft(); tabManches(v); }
     else if (cl.contains("mamb")) { tubePick(e.target, m.amb).then((song) => { if (song === undefined) return; m.amb = song ? { t: song.t, a: song.a } : null; saveDraft(true); toast(song ? "🎶 Ambiance de la manche : " + song.t : "🎲 Ambiance au hasard pour cette manche", 2500); }); }
   };
   v.onclick = async (e) => {

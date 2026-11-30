@@ -2,7 +2,8 @@
 import { DurableObject } from "cloudflare:workers";
 import { judgeSong, norm } from "./matcher.js";
 // manche « Films / Séries » : une seule réponse (le nom de l'œuvre)
-const isOne = (m) => !!m && (m.label2 || "Artiste") !== "Artiste";
+const isOne = (m) => !!m && (m.label2 || "Artiste") !== "Artiste" && !m.both;
+const jm = (m) => (m && m.both && (m.label2 || "Artiste") !== "Artiste" ? "both" : isOne(m)); // mode de correction
 
 const json = (o, status = 200) =>
   new Response(JSON.stringify(o), {
@@ -10,7 +11,7 @@ const json = (o, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-const APP_V = "2026-11-30-07h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
+const APP_V = "2026-11-30-08h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
 const defaultSetup = () => ({
   name: "Blind test",
   codes: { anim: null, dj: null },
@@ -201,6 +202,7 @@ function cleanManches(arr) {
     title: clip(m.title, 60) || "Manche " + (i + 1),
     mult: Math.max(1, Math.min(5, Number(m.mult) || 1)),
     label2: clip(m.label2, 40) || "Artiste",
+    both: m.both && clip(m.label2, 40) && m.label2 !== "Artiste" ? true : undefined, // 🎬 titre + film
     theme: clip(m.theme, 24),
     dz: clip(m.dz, 80),
     lvl: Math.max(0, Math.min(4, Math.round(Number(m.lvl) || 0))) || undefined, // 🎚 niveau de difficulté
@@ -347,7 +349,7 @@ export class Soiree extends DurableObject {
         Object.keys(res).forEach((tid) => {
           const it = (res[tid] || [])[k], a = (ans[tid] || [])[k] || {};
           if (it && it.t === "ok") { found++; if (norm(a.t || "") !== norm(sg.t)) typos[tid] = (typos[tid] || 0) + 1; }
-          if (it && it.a === "ok" && !isOne(m) && norm(a.a || "") !== norm(sg.a)) typos[tid] = (typos[tid] || 0) + 1;
+          if (it && it.a === "ok" && !isOne(m) && !m.both && norm(a.a || "") !== norm(sg.a)) typos[tid] = (typos[tid] || 0) + 1;
         });
         songs.push({ t: sg.t, a: sg.a, found });
       });
@@ -452,6 +454,7 @@ export class Soiree extends DurableObject {
         n: m.songs.length,
         label2: m.label2 || "Artiste",
         one: isOne(m),
+        both: !!m.both,
         fx: m.fx || "",
         state: game.states[i] || "pending",
         reveal: game.states[i] === "published" ? m.songs.map((s) => ({ t: s.t, a: s.a })) : null,
@@ -674,7 +677,7 @@ export class Soiree extends DurableObject {
       const live = {};
       if (g.status === "running" && cur && g.states[m] === "open") mt.forEach((t) => {
         const ans = (this.answers[m] || {})[t.id] || [];
-        live[t.id] = cur.songs.map((sg, i) => { const x = ans[i] || {}; return (x.t || x.a) ? judgeSong(x, sg, isOne(cur)) : null; });
+        live[t.id] = cur.songs.map((sg, i) => { const x = ans[i] || {}; return (x.t || x.a) ? judgeSong(x, sg, jm(cur)) : null; });
       });
       return json({
         pub: this.pub(),
@@ -707,7 +710,7 @@ export class Soiree extends DurableObject {
           const out = {};
           this.setup.teams.forEach((t) => {
             const ans = (this.answers[g.m] || {})[t.id] || [];
-            out[t.id] = cur.songs.map((sg, i) => { const x = ans[i] || {}; return (x.t || x.a) ? judgeSong(x, sg, isOne(cur)) : null; });
+            out[t.id] = cur.songs.map((sg, i) => { const x = ans[i] || {}; return (x.t || x.a) ? judgeSong(x, sg, jm(cur)) : null; });
           });
           return out;
         })(),
@@ -807,7 +810,7 @@ export class Soiree extends DurableObject {
         const res = {};
         this.setup.teams.forEach((t) => {
           const ans = (this.answers[g.m] || {})[t.id] || [];
-          res[t.id] = cur.songs.map((s, i) => judgeSong(ans[i], s, isOne(cur)));
+          res[t.id] = cur.songs.map((s, i) => judgeSong(ans[i], s, jm(cur)));
         });
         this.results[g.m] = res;
         await this.save("results");
