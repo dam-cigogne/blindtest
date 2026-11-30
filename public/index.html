@@ -194,6 +194,7 @@ ol.pl{padding-left:22px;margin:6px 0}ol.pl li{margin:5px 0}ol.pl li.done{opacity
 .mbox .list{display:grid;gap:6px;margin:10px 0}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(120px);background:#000;color:#fff;padding:12px 18px;border-radius:12px;z-index:60;transition:transform .25s;max-width:90vw;text-align:center}
 #toast.show{transform:translateX(-50%) translateY(0)}
+.tcard.dropon{outline:3px dashed var(--acc);outline-offset:2px;background:rgba(255,77,166,.12)}.tcard .mem{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #undoBar{position:fixed;left:50%;bottom:84px;transform:translateX(-50%) translateY(200px);background:#1d2540;border:2px solid var(--alt);color:#fff;padding:8px 10px 8px 14px;border-radius:14px;z-index:61;transition:transform .25s;display:flex;align-items:center;justify-content:space-between;gap:10px;width:min(94vw,440px);box-sizing:border-box;box-shadow:0 6px 24px rgba(0,0,0,.5)}
 #undoBar.show{transform:translateX(-50%) translateY(0)}#undoBar span{font-size:1rem;font-weight:700}#undoBar .btn{white-space:nowrap}
 #net{position:fixed;top:6px;right:6px;z-index:70;width:12px;height:12px;border-radius:50%;background:var(--ko);display:none}
@@ -550,7 +551,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-11-30-09h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
+const APP_V = "2026-11-30-10h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
 function appVersionCheck(p) {
   if (!p || !p.app || p.app === APP_V || S.appWarned) return;
   const r = S.sess && S.sess.role;
@@ -3231,13 +3232,13 @@ function tabEquipes(v) {
     '<div class="row"><input type="number" id="nTeams" min="1" max="60" inputmode="numeric" value="' + (teams.length || 8) + '" style="width:90px;flex:none"><span class="grow">équipes ou joueurs</span><button class="btn alt" id="bEmpty">➕ Créer</button></div></div></div>';
   const tot = teams.reduce((a, t) => a + t.members.length, 0), sz = teams.map((t) => t.members.length), lo = Math.min(...sz), hi = Math.max(...sz);
   const vio = apartViol(teams);
-  h += '<div class="card"><h3>3. Les équipes (' + teams.length + ")</h3>" + (vio.length ? '<p class="chip ko" style="display:block;white-space:normal;margin:6px 0">⚠️ Pas ensemble normalement : ' + vio.map((x) => esc(x.names.join(" et ")) + " (équipe " + x.id + ")").join(" · ") + "</p>" : "") + (teams.length && tot ? '<div class="tsum"><span><b>' + teams.length + "</b> équipe" + (teams.length > 1 ? "s" : "") + "</span><span><b>" + (lo === hi ? lo : lo + " à " + hi) + "</b> pers. par équipe</span><span><b>" + tot + "</b> inscrit" + (tot > 1 ? "s" : "") + " au total</span></div>" : "") + (teams.length ? '<p class="muted small">Touchez une personne pour la déplacer. Vous pouvez renommer les équipes.</p>' : '<p class="muted">Pas encore d\'équipes.</p>') +
-    teams.map((t, ti) => '<div class="tcard"><div class="hd"><span data-tph="' + t.id + '" title="Photo de l\'équipe">' + avHtml(S.pub, t.id) + "</span><b>N°" + t.id + '</b><input class="tn" data-ti="' + ti + '" value="' + esc(t.name) + '" maxlength="40"><span class="chip">' + esc(t.code) + '</span><button class="btn ghost sm" data-tdel="' + t.id + '" title="Supprimer cette équipe" style="flex:none;padding:6px 9px">🗑</button></div><div class="mems">' +
+  h += '<div class="card"><h3>3. Les équipes (' + teams.length + ")</h3>" + (vio.length ? '<p class="chip ko" style="display:block;white-space:normal;margin:6px 0">⚠️ Pas ensemble normalement : ' + vio.map((x) => esc(x.names.join(" et ")) + " (équipe " + x.id + ")").join(" · ") + "</p>" : "") + (teams.length && tot ? '<div class="tsum"><span><b>' + teams.length + "</b> équipe" + (teams.length > 1 ? "s" : "") + "</span><span><b>" + (lo === hi ? lo : lo + " à " + hi) + "</b> pers. par équipe</span><span><b>" + tot + "</b> inscrit" + (tot > 1 ? "s" : "") + " au total</span></div>" : "") + (teams.length ? '<p class="muted small">✋ Touchez une personne pour la déplacer, ou <b>appuyez une seconde sur son nom et glissez-la</b> sur une autre équipe (lâchez-la sur une personne pour les échanger). Les QR codes ne changent pas : pas besoin de réimprimer.</p>' : '<p class="muted">Pas encore d\'équipes.</p>') +
+    teams.map((t, ti) => '<div class="tcard" data-tci="' + ti + '"><div class="hd"><span data-tph="' + t.id + '" title="Photo de l\'équipe">' + avHtml(S.pub, t.id) + "</span><b>N°" + t.id + '</b><input class="tn" data-ti="' + ti + '" value="' + esc(t.name) + '" maxlength="40"><span class="chip">' + esc(t.code) + '</span><button class="btn ghost sm" data-tdel="' + t.id + '" title="Supprimer cette équipe" style="flex:none;padding:6px 9px">🗑</button></div><div class="mems">' +
       t.members.map((m, mi) => '<button class="mem" data-ti="' + ti + '" data-mi="' + mi + '">' + esc(m) + "</button>").join("") +
       '<button class="mem" data-add="' + ti + '" style="border-style:dashed">+ ajouter</button></div><div class="muted small" style="margin-top:6px">' + plural(t.members.length, "personne") + "</div></div>").join("") +
     (teams.length ? '<button class="btn alt big" id="bAddT" style="margin-top:10px">➕ Ajouter une équipe</button><p class="muted small">Ajouter ou supprimer une équipe ne touche pas aux autres : leurs QR codes et leurs feuilles imprimées restent bons.</p>' : "") + "</div>";
   const locked = !!S.draft.teamsLocked && teams.length > 0;
-  h = (teams.length ? '<div class="card ' + (locked ? "lockc" : "") + '"><div class="row" style="align-items:center;margin:0"><span class="grow" style="flex:1">' + (locked ? "🔒 <b>Équipes verrouillées</b><br><span class=\"muted small\">Tirage, création et déplacements bloqués : les QR codes imprimés restent justes. Vous pouvez encore ajouter une personne.</span>" : "🔓 Équipes modifiables<br><span class=\"muted small\">Verrouillez-les une fois les feuilles imprimées.</span>") + '</span><button class="btn ' + (locked ? "ghost" : "ok") + ' sm keep" id="bLock">' + (locked ? "🔓 Déverrouiller" : "🔒 Verrouiller") + "</button></div></div>" : "") + h;
+  h = (teams.length ? '<div class="card ' + (locked ? "lockc" : "") + '"><div class="row" style="align-items:center;margin:0"><span class="grow" style="flex:1">' + (locked ? "🔒 <b>Équipes verrouillées</b><br><span class=\"muted small\">Tirage et création bloqués : les QR codes imprimés restent justes. Vous pouvez encore déplacer, échanger, retirer ou ajouter des personnes (absents, retardataires).</span>" : "🔓 Équipes modifiables<br><span class=\"muted small\">Verrouillez-les une fois les feuilles imprimées.</span>") + '</span><button class="btn ' + (locked ? "ghost" : "ok") + ' sm keep" id="bLock">' + (locked ? "🔓 Déverrouiller" : "🔒 Verrouiller") + "</button></div></div>" : "") + h;
   v.innerHTML = h;
   if ($("#bLock")) $("#bLock").onclick = () => lockTeams(!locked);
   // ➕ / 🗑 une équipe à la fois (sans refaire le tirage, possible même équipes verrouillées)
@@ -3255,7 +3256,7 @@ function tabEquipes(v) {
   }));
   if (locked) {
     ["bDraw", "bEmpty", "dVal", "nTeams"].forEach((id) => { const e = $("#" + id); if (e) e.disabled = true; });
-    $$(".tcard .mem:not([data-add]), .tcard .tn", v).forEach((e) => (e.disabled = true));
+    $$(".tcard .tn", v).forEach((e) => (e.disabled = true)); // les personnes restent déplaçables : les QR codes ne changent pas
     $$('[name="dm"]', v).forEach((e) => (e.disabled = true));
   }
   const upd = () => { const x = drawInfo(); $("#dInfo").textContent = x.N ? x.N + " personnes → " + x.T + " équipes de " + (x.lo === x.hi ? x.lo : x.lo + " à " + x.hi) + " personnes" + (S.people.some((u) => u.members.length > x.lo) ? " (environ, les couples restent ensemble)" : "") : "Importez d'abord la liste."; };
@@ -3286,10 +3287,52 @@ function tabEquipes(v) {
   $("#fImp").onchange = (e) => { const file = e.target.files[0]; if (file) readFile(file, v); e.target.value = ""; };
   $$(".tn", v).forEach((i) => (i.oninput = () => { S.draft.teams[Number(i.dataset.ti)].name = i.value; saveDraft(); }));
   $$("[data-tph]", v).forEach((e) => (e.onclick = () => teamPhotoBox(Number(e.dataset.tph))));
-  $$("[data-mi]", v).forEach((b) => (b.onclick = () => moveMember(Number(b.dataset.ti), Number(b.dataset.mi), v)));
+  $$("[data-mi]", v).forEach((b) => (b.onclick = () => { if (memDrag.justDropped) return; moveMember(Number(b.dataset.ti), Number(b.dataset.mi), v); }));
+  memDragBind(v);
   $$("[data-add]", v).forEach((b) => (b.onclick = async () => { const n = await ask("Ajouter une personne", { placeholder: "Prénom Nom" }); if (n) { S.draft.teams[Number(b.dataset.add)].members.push(n); saveDraft(true); tabEquipes(v); } }));
   if (S.imp) renderImpMap(v);
   lockInputs(v);
+}
+/* ✋ Glisser une personne d'une équipe à l'autre : appui ~0,3 s sur le nom, puis glisser sur l'autre équipe */
+const memDrag = {};
+function memDragBind(v) {
+  const done = (moved) => { if (memDrag.ghost) memDrag.ghost.remove(); $$(".tcard.dropon", v).forEach((c) => c.classList.remove("dropon")); if (memDrag.src) memDrag.src.style.opacity = ""; clearTimeout(memDrag.t); clearInterval(memDrag.sc); document.removeEventListener("touchmove", memDrag.block, { passive: false }); Object.assign(memDrag, { on: false, ghost: null, src: null }); if (moved) { memDrag.justDropped = true; setTimeout(() => (memDrag.justDropped = false), 400); } };
+  memDrag.block = (e) => { if (memDrag.on) e.preventDefault(); };
+  $$("[data-mi]", v).forEach((b) => {
+    b.addEventListener("contextmenu", (e) => e.preventDefault());
+    b.onpointerdown = (e) => {
+      if (isLocked() || e.button > 0) return;
+      const x0 = e.clientX, y0 = e.clientY;
+      memDrag.ti = Number(b.dataset.ti); memDrag.mi = Number(b.dataset.mi); memDrag.on = false;
+      document.addEventListener("touchmove", memDrag.block, { passive: false });
+      memDrag.t = setTimeout(() => {
+        memDrag.on = true; memDrag.src = b; b.style.opacity = ".35"; if (navigator.vibrate) navigator.vibrate(20);
+        const g = b.cloneNode(true); g.style.cssText = "position:fixed;z-index:90;pointer-events:none;transform:translate(-50%,-120%) scale(1.1);box-shadow:0 8px 24px rgba(0,0,0,.5);background:var(--acc);color:#fff;left:" + x0 + "px;top:" + y0 + "px";
+        document.body.appendChild(g); memDrag.ghost = g; memDrag.y = y0;
+        memDrag.sc = setInterval(() => { const h = window.innerHeight; if (memDrag.y < 120) window.scrollBy(0, -14); else if (memDrag.y > h - 100) window.scrollBy(0, 14); }, 30);
+      }, 300);
+      const mv = (ev) => {
+        if (!memDrag.on) { if (Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) > 10) { clearTimeout(memDrag.t); document.removeEventListener("touchmove", memDrag.block, { passive: false }); } return; }
+        memDrag.ghost.style.left = ev.clientX + "px"; memDrag.ghost.style.top = ev.clientY + "px"; memDrag.y = ev.clientY;
+        const c = document.elementFromPoint(ev.clientX, ev.clientY), card = c && c.closest(".tcard");
+        $$(".tcard.dropon", v).forEach((x) => x !== card && x.classList.remove("dropon"));
+        if (card && Number(card.dataset.tci) !== memDrag.ti) card.classList.add("dropon");
+      };
+      const up = (ev) => {
+        window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
+        if (!memDrag.on) return done(false);
+        const c = document.elementFromPoint(ev.clientX, ev.clientY), card = c && c.closest(".tcard"), to = card ? Number(card.dataset.tci) : -1;
+        const { ti, mi } = memDrag; done(true);
+        const other = c && c.closest("[data-mi]");
+        if (other && to >= 0 && to !== ti) { // 🔁 lâché sur une personne : échange
+          const A = S.draft.teams[ti], Bt = S.draft.teams[to], j = Number(other.dataset.mi), a = A.members[mi], bb = Bt.members[j];
+          A.members[mi] = bb; Bt.members[j] = a; saveDraft(true); tabEquipes(v); toast("🔁 " + a + " ⇄ " + bb); return;
+        }
+        if (to >= 0 && to !== ti) { const t = S.draft.teams[ti], name = t.members.splice(mi, 1)[0]; S.draft.teams[to].members.push(name); saveDraft(true); tabEquipes(v); toast("✋ " + name + " → équipe N°" + S.draft.teams[to].id); }
+      };
+      window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+    };
+  });
 }
 function moveMember(ti, mi, v) {
   if (isLocked()) return;
