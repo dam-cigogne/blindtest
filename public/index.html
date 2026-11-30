@@ -550,7 +550,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-11-30-08h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
+const APP_V = "2026-11-30-09h"; // ⚠️ à changer à chaque publication (même valeur dans worker.js)
 function appVersionCheck(p) {
   if (!p || !p.app || p.app === APP_V || S.appWarned) return;
   const r = S.sess && S.sess.role;
@@ -2896,15 +2896,36 @@ function guessHeaderRow(all) {
   const first = all.findIndex((x) => x.cells.some((c) => String(c).trim()));
   return first;
 }
+/* 🚫 Personnes à ne pas mettre dans la même équipe : groupes de noms (2 ou plus) */
+const apartGet = () => LS.get("bt_apart", []).filter((g) => Array.isArray(g) && g.length >= 2);
+function apartMap() { const m = new Map(); apartGet().forEach((g) => g.forEach((a) => { if (!m.has(a)) m.set(a, new Set()); g.forEach((b) => { if (b !== a) m.get(a).add(b); }); })); return m; }
+// règles non respectées dans des équipes (ex. après un déplacement à la main)
+function apartViol(teams) {
+  const out = [];
+  apartGet().forEach((g) => (teams || []).forEach((t) => { const inT = g.filter((n) => t.members.includes(n)); if (inT.length >= 2) out.push({ id: t.id, names: inT }); }));
+  return out;
+}
 function drawTeams(units, T) {
+  const ap = apartMap();
+  if (!ap.size) return drawTeams1(units, T, ap);
+  let best = null, bv = 1e9;
+  for (let k = 0; k < 60; k++) { const r = drawTeams1(units, T, ap), v = apartViol(r).length; if (v < bv) { best = r; bv = v; } if (!v) break; }
+  drawTeams.viol = bv;
+  return best;
+}
+function drawTeams1(units, T, ap) {
   const teams = Array.from({ length: T }, (_, i) => ({ id: i + 1, members: [], tr: {} }));
+  const foes = (u) => { const f = new Set(); u.members.forEach((m) => (ap.get(m.n) || []).forEach((x) => f.add(x))); return f; };
   const buckets = {};
   units.forEach((u) => { const k = u.tr || "?"; (buckets[k] = buckets[k] || []).push(u); });
   let order = [];
   ["J", "M", "A", "?"].forEach((k) => { if (buckets[k]) order = order.concat(shuffle(buckets[k]).sort((a, b) => b.members.length - a.members.length)); });
+  // les personnes à séparer sont placées en premier : il reste toujours de la place ailleurs
+  if (ap.size) order = order.filter((u) => foes(u).size).concat(order.filter((u) => !foes(u).size));
   order.forEach((u) => {
     const k = u.tr || "?"; let best = null;
-    shuffle(teams).forEach((t) => {
+    const f = foes(u), ok = f.size ? teams.filter((t) => !t.members.some((n) => f.has(n))) : teams;
+    shuffle(ok.length ? ok : teams).forEach((t) => {
       if (!best) { best = t; return; }
       const a = t.members.length + u.members.length, b = best.members.length + u.members.length;
       if (a < b || (a === b && (t.tr[k] || 0) < (best.tr[k] || 0))) best = t;
@@ -3204,11 +3225,13 @@ function tabEquipes(v) {
     '<div id="impMap"></div><p class="muted" id="pplInfo">' + (ppl ? "✓ " + plural(countPeople(ppl), "personne") + " en " + plural(ppl.length, "groupe") + " (les couples restent ensemble)." : "Aucune liste importée pour l'instant.") + "</p>" + (ppl ? '<button class="btn ghost sm" id="bEdit">✏️ Voir / retirer des personnes</button>' : "") + '<button class="btn ghost sm" id="bAddP">➕ Ajouter une personne</button>' + "</div>";
   h += '<div class="card"><h3>2. Tirage au sort</h3><div class="row"><label class="row" style="margin:0"><input type="radio" name="dm" value="s" style="width:auto"' + (di.ds.mode !== "n" ? " checked" : "") + '> Personnes par équipe</label><label class="row" style="margin:0"><input type="radio" name="dm" value="n" style="width:auto"' + (di.ds.mode === "n" ? " checked" : "") + "> Nombre d'équipes</label></div>" +
     '<input type="number" id="dVal" min="1" max="60" inputmode="numeric" value="' + esc(di.ds.val || 10) + '"><p class="muted" id="dInfo"></p>' +
+    apartHtml() +
     '<button class="btn big" id="bDraw"' + (ppl ? "" : " disabled") + ">🎲 " + (teams.length ? "Refaire le tirage au sort" : "Tirer les équipes au sort") + "</button>" +
     '<div style="border-top:1px solid var(--line);margin-top:14px;padding-top:10px"><b>Sans liste ?</b><p class="muted small">Créez directement les équipes (ou un joueur par équipe pour jouer chacun pour soi). Chaque équipe a son QR code, et choisit son nom sur son téléphone.</p>' +
     '<div class="row"><input type="number" id="nTeams" min="1" max="60" inputmode="numeric" value="' + (teams.length || 8) + '" style="width:90px;flex:none"><span class="grow">équipes ou joueurs</span><button class="btn alt" id="bEmpty">➕ Créer</button></div></div></div>';
   const tot = teams.reduce((a, t) => a + t.members.length, 0), sz = teams.map((t) => t.members.length), lo = Math.min(...sz), hi = Math.max(...sz);
-  h += '<div class="card"><h3>3. Les équipes (' + teams.length + ")</h3>" + (teams.length && tot ? '<div class="tsum"><span><b>' + teams.length + "</b> équipe" + (teams.length > 1 ? "s" : "") + "</span><span><b>" + (lo === hi ? lo : lo + " à " + hi) + "</b> pers. par équipe</span><span><b>" + tot + "</b> inscrit" + (tot > 1 ? "s" : "") + " au total</span></div>" : "") + (teams.length ? '<p class="muted small">Touchez une personne pour la déplacer. Vous pouvez renommer les équipes.</p>' : '<p class="muted">Pas encore d\'équipes.</p>') +
+  const vio = apartViol(teams);
+  h += '<div class="card"><h3>3. Les équipes (' + teams.length + ")</h3>" + (vio.length ? '<p class="chip ko" style="display:block;white-space:normal;margin:6px 0">⚠️ Pas ensemble normalement : ' + vio.map((x) => esc(x.names.join(" et ")) + " (équipe " + x.id + ")").join(" · ") + "</p>" : "") + (teams.length && tot ? '<div class="tsum"><span><b>' + teams.length + "</b> équipe" + (teams.length > 1 ? "s" : "") + "</span><span><b>" + (lo === hi ? lo : lo + " à " + hi) + "</b> pers. par équipe</span><span><b>" + tot + "</b> inscrit" + (tot > 1 ? "s" : "") + " au total</span></div>" : "") + (teams.length ? '<p class="muted small">Touchez une personne pour la déplacer. Vous pouvez renommer les équipes.</p>' : '<p class="muted">Pas encore d\'équipes.</p>') +
     teams.map((t, ti) => '<div class="tcard"><div class="hd"><span data-tph="' + t.id + '" title="Photo de l\'équipe">' + avHtml(S.pub, t.id) + "</span><b>N°" + t.id + '</b><input class="tn" data-ti="' + ti + '" value="' + esc(t.name) + '" maxlength="40"><span class="chip">' + esc(t.code) + '</span><button class="btn ghost sm" data-tdel="' + t.id + '" title="Supprimer cette équipe" style="flex:none;padding:6px 9px">🗑</button></div><div class="mems">' +
       t.members.map((m, mi) => '<button class="mem" data-ti="' + ti + '" data-mi="' + mi + '">' + esc(m) + "</button>").join("") +
       '<button class="mem" data-add="' + ti + '" style="border-style:dashed">+ ajouter</button></div><div class="muted small" style="margin-top:6px">' + plural(t.members.length, "personne") + "</div></div>").join("") +
@@ -3249,13 +3272,16 @@ function tabEquipes(v) {
   $("#bDraw").onclick = async () => {
     const x = drawInfo(); if (!x.T) return;
     if (teams.length && !(await confirmBox("Refaire le tirage ? Les équipes actuelles, leurs noms et leurs codes seront remplacés (il faudra réimprimer les feuilles).", "Refaire le tirage", true))) return;
-    S.draft.teams = drawTeams(S.people, x.T); saveDraft(true); tabEquipes(v); toast("🎲 " + x.T + " équipes tirées au sort");
+    drawTeams.viol = 0; S.draft.teams = drawTeams(S.people, x.T); saveDraft(true); tabEquipes(v);
+    const na = apartGet().length;
+    toast(drawTeams.viol ? "⚠️ " + x.T + " équipes tirées, mais impossible de séparer tout le monde (trop de règles pour " + x.T + " équipes)" : "🎲 " + x.T + " équipes tirées au sort" + (na ? " · 🚫 " + plural(na, "règle respectée", "règles respectées") : ""), na ? 4500 : 2500);
   };
   $("#bPaste").onclick = () => openModal('<h3>Coller ou taper la liste</h3><p class="muted small">Une ligne par personne, ou par couple avec « + » :<br>Marc Dupont + Sophie Dupont<br>Ajoutez (J), (M) ou (A) après un nom pour mélanger jeunes, moyens et anciens.</p><textarea id="pT" rows="12" placeholder="Marc Dupont + Sophie Dupont\nLéa Martin (J)"></textarea><div class="row end"><button class="btn ghost" id="pNo">Annuler</button><button class="btn" id="pOk">Utiliser cette liste</button></div>', (b) => {
     $("#pNo", b).onclick = closeModal;
     $("#pOk", b).onclick = () => { const u = parsePaste($("#pT", b).value); if (!u.length) return toast("Liste vide"); S.people = u; LS.set("bt_people", u); closeModal(); tabEquipes(v); };
   });
   if ($("#bEdit")) $("#bEdit").onclick = () => editPeople(v);
+  bindApart(v);
   $("#bAddP").onclick = () => addPerson(v);
   $("#fImp").onchange = (e) => { const file = e.target.files[0]; if (file) readFile(file, v); e.target.value = ""; };
   $$(".tn", v).forEach((i) => (i.oninput = () => { S.draft.teams[Number(i.dataset.ti)].name = i.value; saveDraft(); }));
@@ -3376,6 +3402,39 @@ function addPerson(v) {
     $("#apMore", b).onclick = () => { if (add()) { $("#apN", b).value = ""; $("#apC", b).value = ""; if ($("#apT", b)) { const sm = teams.reduce((a, t) => (t.members.length < a.members.length ? t : a), teams[0]); $("#apT", b).options[0].text = "La plus petite équipe (N°" + sm.id + " – " + sm.name + ", " + sm.members.length + " pers.)"; } $("#apN", b).focus(); } };
     setTimeout(() => $("#apN", b).focus(), 80);
   });
+}
+function apartHtml() {
+  const g = apartGet();
+  return '<div style="border-top:1px solid var(--line);margin:10px 0;padding-top:10px"><b>🚫 Ne pas mettre ensemble</b><p class="muted small">Choisissez des personnes qui ne doivent jamais se retrouver dans la même équipe : le tirage les sépare.</p>' +
+    g.map((x, i) => '<div class="row" style="margin:4px 0"><span class="grow">' + x.map(esc).join(" <b>✕</b> ") + '</span><button class="btn ghost sm" data-apd="' + i + '">🗑</button></div>').join("") +
+    '<button class="btn ghost sm" id="bApart">➕ ' + (g.length ? "Ajouter une autre règle" : "Séparer des personnes") + "</button></div>";
+}
+function bindApart(v) {
+  $$("[data-apd]", v).forEach((b) => (b.onclick = () => { const g = apartGet(); g.splice(Number(b.dataset.apd), 1); LS.set("bt_apart", g); tabEquipes(v); toast("Règle supprimée. Refaites le tirage pour l'appliquer."); }));
+  const bt = $("#bApart"); if (!bt) return;
+  bt.onclick = () => {
+    const units = S.people || [], names = [];
+    units.forEach((u, ui) => u.members.forEach((m) => names.push({ n: m.n, ui })));
+    (S.draft.teams || []).forEach((t) => t.members.forEach((n) => { if (!names.some((x) => x.n === n)) names.push({ n, ui: -1 - t.id }); }));
+    if (names.length < 2) return toast("Importez d'abord la liste des invités");
+    const sel = new Set();
+    openModal('<h3>🚫 Ne pas mettre ensemble</h3><p class="muted small">Cochez 2 personnes (ou plus) : elles seront toutes dans des équipes différentes.</p><input id="apQ" placeholder="🔎 Chercher un nom"><div class="impl" style="max-height:46vh;overflow:auto">' +
+      names.map((x, k) => '<label class="impr" data-txt="' + esc(x.n.toLowerCase()) + '"><input type="checkbox" data-k="' + k + '"><span class="grow">' + esc(x.n) + "</span></label>").join("") +
+      '</div><div class="row end"><button class="btn ghost" id="apNo">Annuler</button><button class="btn" id="apOk" disabled>Séparer</button></div>', (b) => {
+      const upd = () => { const ok = $("#apOk", b); ok.disabled = sel.size < 2; ok.textContent = sel.size < 2 ? "Cochez au moins 2 personnes" : "🚫 Séparer ces " + sel.size + " personnes"; };
+      $$("[data-k]", b).forEach((c) => (c.onchange = () => { const k = Number(c.dataset.k); if (c.checked) sel.add(k); else sel.delete(k); upd(); }));
+      $("#apQ", b).oninput = (e) => { const q = e.target.value.trim().toLowerCase(); $$(".impr", b).forEach((l) => (l.style.display = !q || l.dataset.txt.includes(q) ? "" : "none")); };
+      $("#apNo", b).onclick = closeModal;
+      $("#apOk", b).onclick = () => {
+        const pick = [...sel].map((k) => names[k]);
+        const same = pick.filter((x, i) => x.ui >= 0 && pick.some((y, j) => j !== i && y.ui === x.ui));
+        if (same.length) return toast("⚠️ " + same.map((x) => x.n).join(" et ") + " sont en couple / dans le même groupe : ils restent toujours ensemble.", 4500);
+        const g = apartGet(); g.push(pick.map((x) => x.n)); LS.set("bt_apart", g); closeModal(); tabEquipes(v);
+        toast("🚫 Règle ajoutée" + ((S.draft.teams || []).length ? " : refaites le tirage pour l'appliquer" : ""), 3500);
+      };
+      upd();
+    });
+  };
 }
 // Retirer des personnes de la liste déjà importée
 function editPeople(v) {
