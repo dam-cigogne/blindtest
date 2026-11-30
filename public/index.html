@@ -558,11 +558,13 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-11-30-15h";
+const APP_V = "2026-11-30-16h";
 // 🔍 Pas de zoom involontaire (pincement à deux doigts, double toucher, champ de saisie) ; si l'écran est quand même zoomé, il revient à la normale
 (function () {
-  ["gesturestart", "gesturechange"].forEach((ev) => document.addEventListener(ev, (e) => e.preventDefault(), { passive: false }));
-  document.addEventListener("touchmove", (e) => { if (e.touches && e.touches.length > 1 && !e.target.closest(".zoomok")) e.preventDefault(); }, { passive: false });
+  // si l'écran est déjà zoomé, on laisse pincer pour pouvoir le rétrécir
+  const zoomed = () => window.visualViewport && window.visualViewport.scale > 1.01;
+  ["gesturestart", "gesturechange"].forEach((ev) => document.addEventListener(ev, (e) => { if (!zoomed()) e.preventDefault(); }, { passive: false }));
+  document.addEventListener("touchmove", (e) => { if (e.touches && e.touches.length > 1 && !zoomed() && !e.target.closest(".zoomok")) e.preventDefault(); }, { passive: false });
   const vp = document.querySelector('meta[name="viewport"]'), base = vp && vp.content;
   const unzoom = () => { if (!vp || !window.visualViewport || window.visualViewport.scale <= 1.01) return; vp.content = base.replace("maximum-scale=1", "maximum-scale=1.0001"); setTimeout(() => (vp.content = base), 60); };
   document.addEventListener("focusout", () => setTimeout(unzoom, 150));
