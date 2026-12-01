@@ -11,7 +11,7 @@ const json = (o, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-const APP_V = "2026-12-01-02h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
+const APP_V = "2026-12-01-03h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
 const defaultSetup = () => ({
   name: "Blind test",
   codes: { anim: null, dj: null },
@@ -957,6 +957,11 @@ export class Soiree extends DurableObject {
       it[body.field] = body.status;
       if (isOne(this.setup.manches[body.m])) { it.t = body.status; it.a = body.status; } // une seule réponse : elle vaut titre + artiste
       await this.save("results");
+      if (who === "aide") { // 🧑‍⚖️ l'animateur voit ce que font ses arbitres
+        const g = this.game; g.revFeed = (g.revFeed || []).slice(-29);
+        g.revFeed.push({ n: (this.aideOf(code) || {}).n || "Arbitre", m: Number(body.m), t: Number(body.teamId), i: Number(body.i), f: body.field, s: body.status, at: Date.now() });
+        await this.save("game");
+      }
       if (this.game.status === "finished") await this.archive();
       return json({ ok: true });
     }

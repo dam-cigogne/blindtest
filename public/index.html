@@ -558,7 +558,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-12-01-02h";
+const APP_V = "2026-12-01-03h";
 // 🔍 Pas de zoom involontaire (pincement à deux doigts, double toucher, champ de saisie) ; si l'écran est quand même zoomé, il revient à la normale
 (function () {
   // si l'écran est déjà zoomé, on laisse pincer pour pouvoir le rétrécir
@@ -811,7 +811,7 @@ function onData() {
   sonoSync();
   scrSoundBanner();
   jkBanner();
-  if (r === "anim") animReady();
+  if (r === "anim") { animReady(); arbFeed(); }
   appVersionCheck(S.pub);
 }
 
@@ -1439,6 +1439,17 @@ function teamReady(d) {
   if ($("#rdyOn", el)) $("#rdyOn", el).onclick = () => go(true);
   if ($("#rdyOff", el)) $("#rdyOff", el).onclick = () => go(false);
 }
+// 🧑‍⚖️ côté animateur : ce que corrigent les arbitres (notification + liste)
+function arbFeed() {
+  const F = (S.data && S.data.game && S.data.game.revFeed) || [], last = F.length ? F[F.length - 1].at : 0;
+  const txt = (x) => { const t = S.pub.teams.find((y) => y.id === x.t); return "🧑‍⚖️ <b>" + esc(x.n) + "</b> : " + (t ? t.id + ". " + esc(t.name) : "équipe " + x.t) + " · manche " + (x.m + 1) + " · morceau " + (x.i + 1) + " · " + (x.f === "t" ? "titre" : "artiste") + " " + (x.s === "ok" ? "✅ accepté" : x.s === "ko" ? "❌ refusé" : "❓ douteux"); };
+  if (S.revSeen == null) S.revSeen = last;
+  else if (last > S.revSeen) { const nw = F.filter((x) => x.at > S.revSeen); S.revSeen = last; toastH(nw.length > 1 ? nw.length + " corrections des arbitres (voir 🎮 Jeu)" : txt(nw[0]), 4000); }
+  const el = $("#gArbF"); if (!el) return;
+  const sig = JSON.stringify([last, F.length]); if (el._s === sig) return; el._s = sig;
+  el.innerHTML = F.length ? '<details class="card"><summary><b>🧑‍⚖️ Corrections des arbitres (' + F.length + ")</b></summary>" + F.slice().reverse().slice(0, 15).map((x) => '<div class="small" style="padding:4px 0;border-top:1px solid var(--line)">' + txt(x) + "</div>").join("") + "</details>" : "";
+}
+function toastH(h, ms) { toast("", ms); const t = $("#toast"); if (t) t.innerHTML = h; }
 // côté animateur : qui est prêt ?
 function animReady() {
   const el = $("#gReady"), p = S.pub; if (!el || !p) return;
@@ -2568,7 +2579,7 @@ function tabJeu(v) {
   const man = st.manches[g.m], state = g.states[g.m], song = man.songs[g.k];
   const nAns = Object.keys((d.answers || {})[g.m] || {}).length;
   const stLab = { open: '<span class="chip ok">En cours</span>', closed: '<span class="chip warn">À corriger</span>', published: '<span class="chip">Publiée</span>' }[state] || "";
-  h += '<div class="card"><div class="row" style="justify-content:space-between;margin:0"><b>Manche ' + (g.m + 1) + "/" + st.manches.length + " – " + esc(man.title) + (man.mult > 1 ? " (×" + man.mult + ")" : "") + "</b>" + stLab + "</div>";
+  h += '<div class="card"><div class="row" style="justify-content:space-between;margin:0"><b>Manche ' + (g.m + 1) + "/" + st.manches.length + " – " + esc(man.title) + (man.mult > 1 ? " (×" + man.mult + ")" : "") + "</b>" + stLab + "</div><div id=\"gArbF\"></div>";
   if (state === "open") {
     h += '<div id="gReady"></div><div style="margin-top:10px" class="muted">Morceau ' + (g.k + 1) + " / " + man.songs.length + '</div><div class="song"><div class="st">' + esc(song.t) + '</div><div class="sa">' + esc(song.a) + '</div><div class="sh">▶ Passage : ' + esc(song.h || "Refrain") + '</div></div>' +
       (LS.get("bt_combo", false) ? (audioOn() ? pvBox(song, "aPv") : "") + audioToggle("aAud") + (audioOn() ? sonoToggle("aSono") : "") + (audioOn() ? '<details><summary class="muted small">Autres sources (secours)</summary>' + musicLinks(song) + "</details>" : musicLinks(song)) : musicLinks(song)) +
