@@ -558,7 +558,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-12-01-03h";
+const APP_V = "2026-12-01-04h";
 // 🔍 Pas de zoom involontaire (pincement à deux doigts, double toucher, champ de saisie) ; si l'écran est quand même zoomé, il revient à la normale
 (function () {
   // si l'écran est déjà zoomé, on laisse pincer pour pouvoir le rétrécir
@@ -575,7 +575,10 @@ function appVersionCheck(p) {
   if (!p || !p.app || p.app === APP_V || S.appWarned) return;
   const r = S.sess && S.sess.role;
   if (new URLSearchParams(location.search).get("v") === p.app) return; // déjà rechargé pour cette version
-  if (r === "screen") { S.appWarned = true; freshReload(p.app); return; }
+  // ⛔ jamais de boucle : un seul rechargement automatique par version (et pas plus d'un toutes les 3 min)
+  let rl = {}; try { rl = JSON.parse(sessionStorage.getItem("bt_rl") || "{}"); } catch (e) {}
+  if (rl.app === p.app || Date.now() - (rl.at || 0) < 180000) { S.appWarned = true; if (r !== "screen") { S.verShown = false; S.wantApp = p.app; checkVersion("force-" + p.app); } return; }
+  if (r === "screen") { S.appWarned = true; try { sessionStorage.setItem("bt_rl", JSON.stringify({ app: p.app, at: Date.now() })); } catch (e) {} freshReload(p.app); return; }
   S.appWarned = true; S.verShown = false; S.wantApp = p.app; checkVersion("force-" + p.app);
 }
 function checkVersion(v) {
@@ -593,7 +596,7 @@ function checkVersion(v) {
 // 🔄 rechargement qui contourne le cache (Safari / appli sur l'écran d'accueil) en gardant le lien (équipe, essai…)
 function freshReload(app) {
   const q = new URLSearchParams(location.search);
-  if (app) q.set("v", app); q.set("r", String(Date.now()).slice(-6));
+  if (app) q.set("v", app); q.set("_", String(Date.now()).slice(-6)); // (« r » = rôle : ne pas l'écraser)
   location.replace(location.pathname + "?" + q.toString() + location.hash);
 }
 function pollNow() { clearTimeout(pollT); poll(); }
