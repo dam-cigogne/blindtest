@@ -558,7 +558,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-12-01-01h";
+const APP_V = "2026-12-01-02h";
 // 🔍 Pas de zoom involontaire (pincement à deux doigts, double toucher, champ de saisie) ; si l'écran est quand même zoomé, il revient à la normale
 (function () {
   // si l'écran est déjà zoomé, on laisse pincer pour pouvoir le rétrécir
@@ -1977,6 +1977,23 @@ function fitQr() {
   g.style.fontSize = Math.max(9, Math.round(w * 0.09)) + "px";
 }
 // Ajuste la taille du texte des équipes pour que tout tienne sur l'écran, sans défilement
+// grilles d'équipes de l'écran géant (« La partie va commencer… ») : toutes les équipes tiennent à l'écran
+function fitTl() {
+  $$(".scr .tl").forEach((g) => {
+    const n = g.children.length; if (!n) return;
+    const over = () => g.getBoundingClientRect().bottom > window.innerHeight - 40;
+    g.style.gridTemplateColumns = ""; g.style.fontSize = "";
+    if (!over()) return;
+    const vw = window.innerWidth / 100; let best = null;
+    for (let c = 4; c <= Math.min(8, n); c++) { // le nombre de colonnes qui garde le plus gros texte
+      g.style.gridTemplateColumns = "repeat(" + c + ",1fr)";
+      let f = 1.8 * vw, k = 0; g.style.fontSize = f + "px";
+      while (over() && f > 0.7 * vw && k++ < 40) { f *= 0.95; g.style.fontSize = f + "px"; }
+      if (!over() && (!best || f > best.f)) best = { c, f };
+    }
+    if (best) { g.style.gridTemplateColumns = "repeat(" + best.c + ",1fr)"; g.style.fontSize = best.f + "px"; }
+  });
+}
 function fitTeams() {
   const one = $(".tone .tmem");
   if (one) { let f = 90, k = 0; one.style.fontSize = f + "px"; const lis = [...one.querySelectorAll("li")];
@@ -1986,7 +2003,7 @@ function fitTeams() {
   const over = () => g.getBoundingClientRect().bottom > window.innerHeight - 12 || [...g.querySelectorAll("li,h4")].some((e) => e.scrollWidth > e.clientWidth + 1);
   while (over() && f > 7 && n++ < 60) { f *= 0.94; g.style.fontSize = f.toFixed(1) + "px"; }
 }
-window.addEventListener("resize", () => { if (S.pub && (S.pub.showTeams || S.pub.showQr) && S.built === "screen") { S.lastSig = ""; renderScreen($("#app")); } });
+window.addEventListener("resize", () => { if (S.built === "screen") fitTl(); if (S.pub && (S.pub.showTeams || S.pub.showQr) && S.built === "screen") { S.lastSig = ""; renderScreen($("#app")); } });
 // 🏆 Classement animé : on part du classement d'avant la manche, les équipes « font la course »
 // jusqu'à leur nouvelle place, puis flèches de progression et confettis pour le leader.
 function rankRace(p) {
@@ -2226,6 +2243,7 @@ function renderScreen(app) {
   h += '</div><button id="scOut" class="btn ghost sm" style="position:fixed;bottom:8px;right:8px;opacity:.5">🚪 Quitter</button>';
   app.innerHTML = h;
   if (p.showTeams && p.status !== "finished") fitTeams();
+  fitTl();
   if (p.showRules && p.status !== "finished") { fitScrRules(p.rulesY || 0); setTimeout(() => fitScrRules(p.rulesY || 0), 400); }
   if (p.showQr && p.status === "setup") fitQr();
   if (p.ranking && p.status === "running" && $("#race")) rankRace(p);
