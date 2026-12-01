@@ -3466,7 +3466,8 @@ function moveMember(ti, mi, v) {
   const t = S.draft.teams[ti], name = t.members[mi];
   openModal("<h3>" + esc(name) + '</h3><p class="muted">Déplacer vers :</p><div class="list">' +
     S.draft.teams.map((x, i) => i === ti ? "" : '<button class="btn ghost" data-to="' + i + '">N°' + x.id + " – " + esc(x.name) + " (" + x.members.length + ")</button>").join("") +
-    '</div><div class="row end"><button class="btn ko sm" id="mDel">Retirer de la liste</button><button class="btn ghost sm" id="mNo">Annuler</button></div>', (b) => {
+    '</div><div class="row end"><button class="btn sm" id="mRen">✏️ Corriger le nom</button><button class="btn ko sm" id="mDel">Retirer de la liste</button><button class="btn ghost sm" id="mNo">Annuler</button></div>', (b) => {
+    $("#mRen", b).onclick = async () => { closeModal(); const n = await ask("Corriger le nom", { value: name }); if (n == null) return; const nn = String(n).replace(/\s+/g, " ").trim(); if (!nn) return; t.members[mi] = nn; (S.people || []).forEach((u) => u.members.forEach((m) => { if (m.n === name) m.n = nn; })); saveDraft(true); tabEquipes(v); toast("✏️ " + name + " → " + nn); };
     $$("[data-to]", b).forEach((x) => (x.onclick = () => { t.members.splice(mi, 1); S.draft.teams[Number(x.dataset.to)].members.push(name); closeModal(); saveDraft(true); tabEquipes(v); }));
     $("#mDel", b).onclick = () => { t.members.splice(mi, 1); closeModal(); saveDraft(true); tabEquipes(v); };
     $("#mNo", b).onclick = closeModal;
