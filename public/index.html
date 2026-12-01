@@ -558,7 +558,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-11-30-16h";
+const APP_V = "2026-12-01-01h";
 // 🔍 Pas de zoom involontaire (pincement à deux doigts, double toucher, champ de saisie) ; si l'écran est quand même zoomé, il revient à la normale
 (function () {
   // si l'écran est déjà zoomé, on laisse pincer pour pouvoir le rétrécir
@@ -2161,10 +2161,24 @@ function teamsScreenHtml(p) {
     '<div class="tteams" style="grid-template-columns:repeat(' + cols + ',minmax(0,1fr));font-size:' + f + '">' +
     p.teams.map((t) => '<div><h4>' + t.id + ". " + esc(t.name) + "</h4><ul>" + t.members.map((m) => "<li>" + esc(m) + "</li>").join("") + "</ul></div>").join("") + "</div>";
 }
+/* 📜 Règles sur l'écran géant : tout tient à l'écran (2 colonnes + texte ajusté) ; sinon l'animateur fait défiler depuis son téléphone */
+function fitScrRules(y) {
+  const el = $(".scr .rules"); if (!el) return;
+  el.style.fontSize = ""; el.style.columnCount = ""; el.style.height = ""; el.style.transform = "";
+  const top = el.getBoundingClientRect().top, avail = window.innerHeight - top - 28;
+  const over = () => el.scrollHeight > avail + 2;
+  let f = parseFloat(getComputedStyle(el).fontSize);
+  if (over() && window.innerWidth > window.innerHeight) { el.style.columnCount = 2; el.style.columnGap = "3vw"; el.style.maxWidth = "94vw"; el.style.height = avail + "px"; el.style.columnFill = "auto"; }
+  const fits = () => el.style.columnCount ? el.scrollWidth <= el.clientWidth + 2 : !over();
+  let n = 0; while (!fits() && f > 13 && n++ < 40) { f *= 0.94; el.style.fontSize = f + "px"; }
+  if (el.style.columnCount && !fits()) { el.style.height = ""; el.style.columnCount = ""; } // trop long : une colonne, défilement par l'animateur
+  if (y) { el.style.transition = "transform .5s"; el.style.transform = "translateY(" + (-y * window.innerHeight * 0.4) + "px)"; }
+}
+window.addEventListener("resize", () => { if (S.pub && S.pub.showRules && S.sess && S.sess.role === "screen") fitScrRules(S.pub.rulesY || 0); });
 function renderScreen(app) {
   const p = S.pub;
   if (!p) { if (S.built !== "screen") { app.innerHTML = '<div class="pad center muted">Connexion…</div>'; S.built = "screen"; } return; }
-  const sig = JSON.stringify([p.name, p.status, p.m, p.k, p.started, p.teams.map((t) => t.name), p.manches.map((m) => [m.state, m.title, m.mult, m.n]), p.ranking, p.rankAt, p.reveal, p.showRules, p.showTeams, p.showQr, p.teams.map((t) => t.joined && t.named), p.teams.map((t) => t.members.length), p.scoring, p.extractSec, p.answerSec, p.tbShow, p.finView, p.podStep, p.podbg, p.showPhoto, p.teams.map((t) => t.ph), p.stats, p.arbs]);
+  const sig = JSON.stringify([p.rulesY, p.name, p.status, p.m, p.k, p.started, p.teams.map((t) => t.name), p.manches.map((m) => [m.state, m.title, m.mult, m.n]), p.ranking, p.rankAt, p.reveal, p.showRules, p.showTeams, p.showQr, p.teams.map((t) => t.joined && t.named), p.teams.map((t) => t.members.length), p.scoring, p.extractSec, p.answerSec, p.tbShow, p.finView, p.podStep, p.podbg, p.showPhoto, p.teams.map((t) => t.ph), p.stats, p.arbs]);
   if (S.podCtl && p.podLand && p.podLand === S.podCtl.step) { S.podCtl.ctl.land(); S.podCtl = null; }
   if (S.intro && p.landed && p.landed === S.intro.key) { S.intro.ctl.land(); S.intro = null; } // « Dans le classement ! » touché par l'animateur // « Sur le podium ! » touché par l'animateur
   if (S.built === "screen" && S.lastSig === sig) return;
@@ -2212,6 +2226,7 @@ function renderScreen(app) {
   h += '</div><button id="scOut" class="btn ghost sm" style="position:fixed;bottom:8px;right:8px;opacity:.5">🚪 Quitter</button>';
   app.innerHTML = h;
   if (p.showTeams && p.status !== "finished") fitTeams();
+  if (p.showRules && p.status !== "finished") { fitScrRules(p.rulesY || 0); setTimeout(() => fitScrRules(p.rulesY || 0), 400); }
   if (p.showQr && p.status === "setup") fitQr();
   if (p.ranking && p.status === "running" && $("#race")) rankRace(p);
   if (p.ranking && p.status === "finished" && $("#fin")) finalReveal(p);
@@ -2724,11 +2739,13 @@ function tabRules(v) {
   const d = S.data, p = d.pub, g = d.game;
   const running = g.status === "running";
   v.innerHTML = (running ? "" : '<h3 style="margin:4px 0">② 📜 Les règles</h3>') + '<div class="card"><p class="muted small">📜 Texte à lire au micro. Il est calculé avec vos réglages actuels (barème, durées, manches ×2). Vous pouvez aussi l\'afficher sur l\'écran géant.</p>' +
-    '<label class="row"><input type="checkbox" id="rlScr" style="width:auto"' + (p.showRules ? " checked" : "") + "> Afficher les règles sur l'écran géant</label></div>" +
+    '<label class="row"><input type="checkbox" id="rlScr" style="width:auto"' + (p.showRules ? " checked" : "") + "> Afficher les règles sur l'écran géant</label>" +
+    (p.showRules ? '<p class="small" style="margin:8px 0 4px">Le texte se met à la taille de l\'écran. S\'il dépasse encore, faites-le défiler d\'ici :</p><div class="row"><button class="btn ghost" id="rlUp" style="flex:1"' + (p.rulesY ? "" : " disabled") + '>⬆ Remonter</button><button class="btn" id="rlDn" style="flex:1">⬇ Descendre</button></div>' : "") + "</div>" +
     '<div class="card">' + rulesHtml(p, false) + "</div>" +
     (running ? '<button class="btn big" id="rlBack">▶ Revenir au jeu</button>'
       : '<button class="btn big ok" id="rlGo">③ 🚀 C\'est parti : démarrer la partie</button><button class="btn ghost" id="rlBack" style="margin-top:8px;width:100%">◀ Retour</button>');
   $("#rlScr").onchange = (e) => gameAct("showRules", { show: e.target.checked });
+  if ($("#rlUp")) { $("#rlUp").onclick = () => gameAct("showRules", { show: true, y: (p.rulesY || 0) - 1 }); $("#rlDn").onclick = () => gameAct("showRules", { show: true, y: (p.rulesY || 0) + 1 }); }
   const back = async () => { S.rulesMode = false; if (p.showRules) await gameAct("showRules", { show: false }); S.lastSig = ""; renderTab(); pgTo(0); };
   $("#rlBack").onclick = back;
   const go = $("#rlGo");

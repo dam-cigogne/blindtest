@@ -11,7 +11,7 @@ const json = (o, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-const APP_V = "2026-11-30-16h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
+const APP_V = "2026-12-01-01h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
 const defaultSetup = () => ({
   name: "Blind test",
   codes: { anim: null, dj: null },
@@ -440,6 +440,7 @@ export class Soiree extends DurableObject {
       jkFeed: game.jkFeed && Date.now() - game.jkFeed.at < 12000 ? game.jkFeed : null,
       stats: game.showStats && game.status === "finished" ? this.stats() : null,
       showRules: !!game.showRules,
+      rulesY: game.rulesY || 0,
       // équipes à l'écran : toutes, ou une par une (pour appeler chaque personne)
       showTeams: game.showTeams ? (game.showTeams === true ? { mode: "all", i: 0 } : game.showTeams) : null,
       cutAt: game.cutAt || 0,
@@ -860,6 +861,7 @@ export class Soiree extends DurableObject {
         g.status = "finished";
       } else if (act === "showRules") {
         g.showRules = !!body.show;
+        g.rulesY = Math.max(0, Math.min(20, Number(body.y) || 0)); // défilement des règles sur l'écran géant (piloté par l'animateur)
         if (g.showRules) { g.showTeams = false; g.showQr = null; }
       } else if (act === "cut") {
         g.cutAt = Date.now(); // demande à la sono du DJ de couper la musique
