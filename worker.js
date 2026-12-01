@@ -1139,7 +1139,10 @@ export class Soiree extends DurableObject {
       this.game = defaultGame();
       this.answers = {}; this.results = {}; this.adjust = {};
       if (body.mode === "soiree") this.setup.teams = [];
-      await this.save("game", "answers", "results", "adjust", "setup");
+      // 📸 nouvelle partie = nouvelles photos d'équipe (les anciennes sont effacées)
+      for (const c of Object.keys(this.photos)) await this.ctx.storage.delete("photo:" + c);
+      this.photos = {};
+      await this.save("game", "answers", "results", "adjust", "setup", "photos");
       return json({ ok: true });
     }
 
