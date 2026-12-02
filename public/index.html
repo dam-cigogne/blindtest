@@ -285,7 +285,9 @@ ol.pl{padding-left:22px;margin:6px 0}ol.pl li{margin:5px 0}ol.pl li.done{opacity
 .stc{background:var(--card);border:.2vw solid var(--line);border-radius:1.5vw;padding:1.4vw 1.6vw;animation:up .7s ease both}.stc:nth-child(2){animation-delay:.2s}.stc:nth-child(3){animation-delay:.4s}.stc:nth-child(4){animation-delay:.6s}.stc:nth-child(5){animation-delay:.8s}.stc:nth-child(6){animation-delay:1s}
 .sti{font-size:3.4vw}.stt{font-size:1.5vw;color:var(--mu);font-weight:700}.stv{font-size:2.3vw;font-weight:900;margin:.4vw 0}.sts{font-size:1.4vw;color:var(--mu)}
 #jkBan{position:fixed;left:50%;top:4vh;transform:translate(-50%,-30vh);z-index:90;background:linear-gradient(90deg,#ff9f1a,#ff4fa3);color:#fff;font-weight:900;font-size:3vw;padding:1.4vw 3vw;border-radius:1.5vw;box-shadow:0 1vw 3vw rgba(0,0,0,.6);transition:transform .5s cubic-bezier(.2,1.4,.4,1);white-space:nowrap}#jkBan.show{transform:translate(-50%,0)}
-.jkc{margin:10px 12px}.srow2.qzr{align-items:flex-start}.srow2.qzr .tx{flex:1;min-width:0}.srow2.qzr .qzt{font-weight:700;white-space:normal;line-height:1.3}.srow2.qzr .ta{white-space:normal;color:var(--ok,#2ecc71)}.aq{margin-bottom:6px}.aqq{font-weight:800;font-size:1.08rem;line-height:1.35;margin:2px 0 8px}.aqc{display:grid;grid-template-columns:1fr 1fr;gap:6px}.aqc .btn{text-align:left;white-space:normal;min-height:48px;padding:8px 10px}.aqw{padding:10px 4px}
+.jkc{margin:10px 12px}.tnav{display:flex;gap:6px;margin:8px 12px}.tnav button{flex:1;padding:10px;border-radius:12px;border:2px solid var(--line);background:transparent;color:inherit;font-weight:800;font-size:1rem}.tnav button.on{background:var(--pri);border-color:var(--pri);color:#fff}
+@media (orientation:portrait){html.mirror .scr{zoom:2;width:50vw;max-width:50vw;min-height:50vh}}html.mirror #scOut,html.mirror .appv{display:none!important}#tScr{margin:0 8px}
+.shr{display:flex;gap:4px;justify-content:center;margin-top:6px}.shr a,.shr button{font-size:.8rem;padding:4px 8px;border-radius:8px;border:1px solid var(--line);background:transparent;color:inherit;text-decoration:none}.srow2.qzr{align-items:flex-start}.srow2.qzr .tx{flex:1;min-width:0}.srow2.qzr .qzt{font-weight:700;white-space:normal;line-height:1.3}.srow2.qzr .ta{white-space:normal;color:var(--ok,#2ecc71)}.aq{margin-bottom:6px}.aqq{font-weight:800;font-size:1.08rem;line-height:1.35;margin:2px 0 8px}.aqc{display:grid;grid-template-columns:1fr 1fr;gap:6px}.aqc .btn{text-align:left;white-space:normal;min-height:48px;padding:8px 10px}.aqw{padding:10px 4px}
 .scr .qzq{font-size:3.6vw;font-weight:900;line-height:1.2;margin:2vh auto 2vh;max-width:90vw}.scr .qzc{display:grid;grid-template-columns:1fr 1fr;gap:1.5vw;max-width:86vw;margin:0 auto 2vh}.scr .qzc div{background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.25);border-radius:1.2vw;padding:1.4vh 1.5vw;font-size:2.4vw;font-weight:700;text-align:left}.scr .qzc b{color:var(--warn);margin-right:.6vw}.ahint{display:flex;flex-wrap:wrap;gap:4px 14px;padding:8px 10px;margin-bottom:6px;border-radius:10px;background:#2a1f00;border:2px dashed #ffd23f;color:#ffe9a0;font-size:1.15rem;letter-spacing:1px}.rdy{margin:10px 12px;border:3px solid var(--ok,#2ecc71)}.rdy.ok{border-style:dashed}.rdyb{width:100%;min-height:110px;font-size:1.9rem;font-weight:900;border-radius:20px;animation:jkpulse 1.4s infinite}
 .rdyA{margin:10px 0;border:2px solid var(--line)}.rdyA.all{border-color:#2ecc71;background:rgba(46,204,113,.12)}.rdyl{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 #tJk .jkbar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:rgba(20,16,48,.96);border-top:2px solid var(--line);padding:8px 10px calc(8px + env(safe-area-inset-bottom));display:flex;gap:8px;align-items:center;box-shadow:0 -6px 20px rgba(0,0,0,.4)}
@@ -345,7 +347,7 @@ body.essai .top{padding-top:10px}
 <div id="modal"></div>
 <div id="toast"></div>
 <div id="net" title="Connexion perdue"></div>
-<div id="sndBan" style="display:none;position:fixed;left:50%;bottom:3vh;transform:translateX(-50%);z-index:80;background:#ff9f1a;color:#2b1a00;font-weight:800;font-size:2vw;padding:1vw 2.5vw;border-radius:1vw;white-space:nowrap;box-shadow:0 .5vw 2vw rgba(0,0,0,.5)">🔊 Cliquez une fois sur l'écran pour activer le son</div>
+<div id="sndBan" style="display:none;position:fixed;left:50%;bottom:3vh;transform:translateX(-50%);z-index:80;background:#ff9f1a;color:#2b1a00;font-weight:800;font-size:max(2vw,16px);padding:max(1vw,10px) max(2.5vw,16px);border-radius:max(1vw,12px);white-space:nowrap;box-shadow:0 .5vw 2vw rgba(0,0,0,.5)">🔊 Cliquez une fois sur l'écran pour activer le son</div>
 <div id="printRoot"></div>
 <script src="library.js"></script>
 <script src="quiz.js"></script>
@@ -458,6 +460,7 @@ const S = {
   let s = null;
   if (q.get("t") && q.get("c")) s = { role: "team", teamId: Number(q.get("t")), code: q.get("c") };
   else if (q.get("r") === "screen") s = { role: "screen" };
+  if (q.get("mirror") && s && s.role === "screen") { S.mirror = true; document.documentElement.classList.add("mirror"); S.sess = s; history.replaceState(null, "", location.pathname); return; } // 📺 écran géant affiché dans le téléphone d'une équipe
   else if ((q.get("r") === "dj" || q.get("r") === "anim" || q.get("r") === "aide") && q.get("c")) s = { role: q.get("r"), code: q.get("c") };
   if (q.has("reset")) { ["bt_sess", "bt_combo", "bt_tab"].forEach(LS.del); S.sess = null; S.tab = "jeu"; }
   else if (s) { S.sess = s; LS.set("bt_sess", s); }
@@ -560,7 +563,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-12-02-02h";
+const APP_V = "2026-12-02-03h";
 // 🔍 Pas de zoom involontaire (pincement à deux doigts, double toucher, champ de saisie) ; si l'écran est quand même zoomé, il revient à la normale
 (function () {
   // si l'écran est déjà zoomé, on laisse pincer pour pouvoir le rétrécir
@@ -574,7 +577,7 @@ const APP_V = "2026-12-02-02h";
   if (window.visualViewport) window.visualViewport.addEventListener("resize", () => { clearTimeout(unzoom.t); unzoom.t = setTimeout(unzoom, 800); });
 })(); // ⚠️ à changer à chaque publication (même valeur dans worker.js)
 function appVersionCheck(p) {
-  if (!p || !p.app || p.app === APP_V || S.appWarned) return;
+  if (!p || !p.app || p.app === APP_V || S.appWarned || S.mirror) return;
   const r = S.sess && S.sess.role;
   if (new URLSearchParams(location.search).get("v") === p.app) return; // déjà rechargé pour cette version
   // ⛔ jamais de boucle : un seul rechargement automatique par version (et pas plus d'un toutes les 3 min)
@@ -872,7 +875,7 @@ async function pickRole(r) {
 function buildTeam(app) {
   S.built = "team"; S.formM = null; S.formKey = null; S.lastSig = "";
   app.innerHTML = '<div class="top"><div class="tt"><b id="tName">Mon équipe</b><small id="tMem"></small></div><div class="row" style="margin:0;flex-wrap:nowrap"><button class="btn ghost sm upd">🔄</button><button class="btn ghost sm" id="out">Quitter</button></div></div>' +
-    '<div class="wrap" style="padding:0"><div id="tBan" class="banner"><b>Connexion…</b></div><div id="tPhoto"></div><div id="tJk"></div><div id="tReady"></div><div id="tForm"></div><div id="tSave" class="muted small center"></div><div id="tRes"></div></div>';
+    '<div class="wrap" style="padding:0"><div id="tNav"></div><div id="tScr" style="display:none"></div><div id="tMain"><div id="tBan" class="banner"><b>Connexion…</b></div><div id="tPhoto"></div><div id="tJk"></div><div id="tReady"></div><div id="tForm"></div><div id="tSave" class="muted small center"></div><div id="tRes"></div></div></div>';
   $("#out").onclick = async () => { if (await confirmBox("Quitter l'équipe sur ce téléphone ?", "Quitter")) logout(); };
   S.tick = tickTeam;
   if (S.data && S.data.team) updTeam();
@@ -880,7 +883,7 @@ function buildTeam(app) {
 function updTeam() {
   const d = S.data; if (!d || !d.team) return;
   const p = d.pub;
-  teamJokers(d); teamReady(d); hintInRow(d);
+  teamJokers(d); teamReady(d); hintInRow(d); teamScreen(d);
   $("#tName").textContent = "Équipe " + d.team.id + " – " + d.team.name;
   $("#tMem").textContent = d.team.members.join(", ");
   const me = phTeam(p, d.team.id) || {}, phSig = p.status + ":" + (me.ph || 0);
@@ -1370,7 +1373,9 @@ function pvCheckAll(manches, onChange, onReplace, lockedMsg) {
 /* ================= Sono télécommandée ================= */
 // Le téléphone branché à la sono joue l'extrait dès que le chrono est lancé, par lui ou par l'animateur.
 const scrOn = () => !!(S.pub && S.pub.soundScreen); // 📺 le son sort de l'écran géant (HDMI)
-const scrSono = () => !!(S.sess && S.sess.role === "screen" && scrOn());
+// 🔈 le son sort de ce téléphone d'équipe ? (jeu à distance)
+const teamSnd = () => { const p = S.pub, s = S.sess; if (!p || !s || s.role !== "team") return false; return p.sndMode === "all" || (p.sndMode === "remote" && (p.remoteIds || []).includes(s.teamId)); };
+const scrSono = () => !!(S.sess && ((S.sess.role === "screen" && scrOn() && !S.mirror) || teamSnd()));
 const sonoOn = () => { const r = S.sess && S.sess.role; return !scrOn() && audioOn() && (r === "dj" || r === "anim") && LS.get("bt_sono", r === "dj" || (r === "anim" && LS.get("bt_combo", false))); };
 const scrUrl = (p, k) => "/api/scraudio?m=" + p.m + "&k=" + k + "&r=" + p.runId + (ESSAI ? "&essai=1" : "");
 function sonoSync() {
@@ -1422,6 +1427,25 @@ function scrSync(p) {
   pvPlay({ url }, Math.max(curFx() === "flash" ? 1 : 2, p.extractSec - late), () => { delete PVB.map[url]; return Promise.resolve({ url }); }, o, curFx());
 }
 // 🃏 Jokers sur le téléphone de l'équipe
+/* 🌍 Jeu à distance : l'écran géant dans le téléphone de l'équipe (onglets « Mes réponses » / « Écran ») */
+function teamScreen(d) {
+  const p = d.pub, nav = $("#tNav"), scr = $("#tScr"), main = $("#tMain"); if (!nav) return;
+  if (!p.phScr) { if (nav._on) { nav.innerHTML = ""; scr.innerHTML = ""; scr.style.display = "none"; main.style.display = ""; nav._on = 0; } return; }
+  const man = p.manches[p.m] || {};
+  // bascule automatique : écran quand il y a quelque chose à regarder, réponses quand ça joue
+  const want = p.status === "running" && man.state === "open" && !p.showRules && !p.showTeams && !p.showRanking ? "ans" : "scr";
+  const ev = JSON.stringify([p.status, p.m, man.state, p.showRules, p.showTeams, p.showRanking]);
+  if (nav._ev !== ev) { nav._ev = ev; if (S.tv !== want) { S.tv = want; } }
+  if (!S.tv) S.tv = want;
+  if (!nav._on) {
+    nav._on = 1;
+    nav.innerHTML = '<div class="tnav"><button data-tv="ans">✍️ Mes réponses</button><button data-tv="scr">📺 Écran</button></div>';
+    $$("[data-tv]", nav).forEach((b) => (b.onclick = () => { S.tv = b.dataset.tv; teamScreen(S.data); }));
+    scr.innerHTML = '<iframe title="Écran géant" src="/?r=screen&mirror=1' + (ESSAI ? "&essai=1" : "") + '" style="width:100%;height:calc(100vh - 150px);border:0;border-radius:14px;background:#000;display:block"></iframe>';
+  }
+  $$("[data-tv]", nav).forEach((b) => b.classList.toggle("on", b.dataset.tv === S.tv));
+  scr.style.display = S.tv === "scr" ? "" : "none"; main.style.display = S.tv === "scr" ? "none" : "";
+}
 /* ❓ Quiz : la question (et les choix) dans la ligne de réponse */
 function quizRow(r, i, p, cur) {
   const q = (p.qz || [])[i], inp = $("input", r), box0 = $(".aq", r);
@@ -4319,6 +4343,24 @@ async function mlibOpen(v) {
 }
 
 /* ---- Onglet Distribuer ---- */
+// 🌍 Réglages du jeu à distance / sans écran géant
+function remoteCard(st) {
+  const md = st.sndMode || "one", R = st.remoteIds || [];
+  return '<div class="card keep" id="rmCard"><h3>🌍 Jeu à distance / sans écran géant</h3>' +
+    '<label class="row"><input type="checkbox" id="rPS" style="width:auto"' + (st.phScr ? " checked" : "") + '><span style="flex:1">📺 <b>Afficher l\'écran géant sur les téléphones des équipes</b> : règles, questions, bonnes réponses, classement, podium… (onglet « 📺 Écran » sur leur téléphone)</span></label>' +
+    '<p class="small" style="margin:10px 0 4px"><b>🔈 D\'où sort la musique ?</b></p>' +
+    [["one", "🔊 D'un seul appareil", "tout le monde est dans la même pièce (sono, écran géant ou votre téléphone)"], ["all", "📱 De chaque téléphone d'équipe", "tout le monde joue à distance, en visio par exemple"], ["remote", "🌍 Seulement des équipes à distance", "les équipes sur place entendent la sono, celles à distance leur téléphone"]].map(([k, l, d]) =>
+      '<label class="row" style="margin:4px 0"><input type="radio" name="rSM" value="' + k + '" style="width:auto"' + (md === k ? " checked" : "") + '><span style="flex:1"><b>' + l + '</b><br><span class="muted small">' + d + "</span></span></label>").join("") +
+    (md === "remote" ? '<p class="small" style="margin:8px 0 4px">Touchez les équipes qui jouent <b>à distance</b> :</p><div class="dzchips">' + (st.teams.length ? st.teams.map((t) => '<button data-rmt="' + t.id + '"' + (R.includes(t.id) ? ' class="on"' : "") + ">" + (R.includes(t.id) ? "🌍 " : "") + t.id + ". " + esc(t.name) + "</button>").join("") : '<span class="muted small">Tirez d\'abord les équipes.</span>') + "</div>" : "") +
+    '<p class="muted small" style="margin-top:8px">Pour inviter des équipes à distance : onglet 📲 Distribuer, boutons « 📱 SMS » ou « 💬 WhatsApp » sous chaque équipe. Sur leur téléphone, il faut toucher l\'écran une fois pour autoriser le son.</p></div>';
+}
+function bindRemote(st, v, partialSave) {
+  if ($("#rPS")) $("#rPS").onchange = (e) => { st.phScr = e.target.checked; partialSave({ phScr: st.phScr }); toast(st.phScr ? "📺 L'écran s'affiche aussi sur les téléphones des équipes" : "Écran géant seulement"); };
+  $$('[name="rSM"]', v).forEach((r) => (r.onchange = () => { st.sndMode = r.value; partialSave({ sndMode: r.value }); tabReglages(v); }));
+  $$("[data-rmt]", v).forEach((b) => (b.onclick = () => { const id = Number(b.dataset.rmt), R = (st.remoteIds || []).slice(), i = R.indexOf(id); if (i >= 0) R.splice(i, 1); else R.push(id); st.remoteIds = R; partialSave({ remoteIds: R }); tabReglages(v); }));
+}
+// 📱 message à envoyer à une équipe (SMS / WhatsApp)
+function shareTxt(t) { return "🎵 Blind test ! Vous êtes l'équipe " + t.id + " – " + t.name + ".\nTouchez ce lien pour jouer : " + teamUrl(t) + "\n(code de secours : " + t.code + ")"; }
 function tabDistrib(v) {
   const st = S.draft, base = baseUrl();
   const djUrl = st.codes.dj ? base + "/?r=dj&c=" + encodeURIComponent(st.codes.dj) + ESSAI_Q : null;
@@ -4327,7 +4369,7 @@ function tabDistrib(v) {
   h += '<div class="card keep"><h3>📄 Tout imprimer</h3><p class="muted small">Un seul fichier PDF avec les documents de votre choix (feuilles d\'équipe, liste, fiche DJ, règles, corrigé, scores, plan B). Sur iPhone : touchez « Imprimer » ou « Enregistrer dans Fichiers ».</p><button class="btn big" id="pAll">📦 Tout en un PDF</button></div>';
   h += '<div class="card"><h3>👥 Équipes</h3>' + (st.teams.length
     ? '<div class="row"><button class="btn" id="pTeams">📄 Feuilles d\'équipe en PDF (1 page par équipe)</button><button class="btn ghost" id="pList">📄 Liste des équipes pour l\'annonce</button></div><div class="qrgrid">' +
-      st.teams.map((t, i) => '<div class="it" data-qt="' + i + '"><div class="qrbox">' + qrSvg(teamUrl(t)) + "</div><b>N°" + t.id + "</b><br>" + esc(t.name) + '<br><span class="muted">Code ' + esc(t.code) + "</span></div>").join("") + "</div>"
+      st.teams.map((t, i) => '<div class="it" data-qt="' + i + '"><div class="qrbox">' + qrSvg(teamUrl(t)) + "</div><b>N°" + t.id + "</b><br>" + esc(t.name) + '<br><span class="muted">Code ' + esc(t.code) + '</span><div class="shr"><a href="sms:?&body=' + encodeURIComponent(shareTxt(t)) + '" data-nob="1">📱 SMS</a><a href="https://wa.me/?text=' + encodeURIComponent(shareTxt(t)) + '" target="_blank" rel="noopener" data-nob="1">💬 WhatsApp</a>' + (navigator.share ? '<button data-shr="' + i + '" data-nob="1">↗</button>' : "") + "</div></div>").join("") + "</div>"
     : '<p class="muted">Faites d\'abord le tirage des équipes.</p>') + "</div>";
   h += '<div class="card"><h3>📝 Plan B papier (si le réseau lâche)</h3><p class="muted small">À imprimer à l\'avance et à garder sous le coude. Si les téléphones ne marchent plus, chaque équipe continue sur papier et vous comptez les points à la main.</p>' +
     '<div class="row"><button class="btn ghost" id="pAns"' + (st.teams.length ? "" : " disabled") + '>📄 Feuilles de réponses (1 par équipe)</button><button class="btn ghost" id="pBlank">📄 Feuille de réponses vierge</button></div>' +
@@ -4343,6 +4385,8 @@ function tabDistrib(v) {
   h += '<div class="card"><h3>🎤 Secours animateur</h3><p class="muted small">Pour reprendre la main sur un autre téléphone si le vôtre tombe en panne. Ne le montrez à personne.</p><button class="btn ghost" id="shAnim">Afficher le QR animateur</button><div id="animQr"></div></div>';
   v.innerHTML = h;
   const big = (title, url, sub) => openModal("<h3 class=\"center\">" + esc(title) + '</h3><div class="qrbox" style="width:300px">' + qrSvg(url) + "</div>" + (sub ? '<p class="center">' + sub + "</p>" : "") + '<div class="row end"><button class="btn" id="bq">Fermer</button></div>', (b) => ($("#bq", b).onclick = closeModal));
+  $$("[data-nob]", v).forEach((e) => e.addEventListener("click", (ev) => ev.stopPropagation()));
+  $$("[data-shr]", v).forEach((e) => (e.onclick = (ev) => { ev.stopPropagation(); const t = st.teams[Number(e.dataset.shr)]; navigator.share({ title: "Blind test – équipe " + t.id, text: shareTxt(t) }).catch(() => {}); }));
   $$("[data-qt]", v).forEach((e) => (e.onclick = () => { const t = st.teams[Number(e.dataset.qt)]; big("Équipe " + t.id + " – " + t.name, teamUrl(t), "Code de secours : <b>" + esc(t.code) + "</b>"); }));
   const bdj = $('[data-big="dj"]', v); if (bdj) bdj.onclick = () => big("DJ", djUrl, "Code DJ : <b>" + esc(st.codes.dj) + "</b>");
   $('[data-big="sc"]', v).onclick = () => big("Écran géant", scUrl);
@@ -4398,6 +4442,7 @@ function tabReglages(v) {
     '<div class="row"><span class="grow">Code DJ : <b>' + (st.codes.dj ? esc(st.codes.dj) : '<span style="color:var(--ko)">non défini</span>') + '</b></span><button class="btn ghost sm" id="rCD">' + (st.codes.dj ? "Changer" : "Définir") + "</button></div>" +
     "</div>" + arbCard(st) +
     '<div class="card keep" id="sndCard"><h3>🔈 Son</h3><label class="row"><input type="checkbox" id="rSS" style="width:auto"' + (st.soundScreen ? " checked" : "") + '><span style="flex:1">📺 <b>Le son sort de l\'écran géant</b> (extraits, bruitages, ambiance) : par le câble HDMI du dongle TV ou de l\'ordinateur, vers le vidéoprojecteur ou la télé.</span></label><p class="muted small">Plus besoin de brancher un téléphone à la sono : tous les téléphones deviennent des télécommandes. Sinon, le son sort du téléphone coché « 📻 Les sons sortent de CE téléphone ». Sur un ordinateur ou le navigateur du vidéoprojecteur, cliquez une fois sur l\'écran géant pour autoriser le son (l\'appli TV n\'en a pas besoin).</p></div>' +
+    remoteCard(st) +
     '<div class="card keep"><h3>🎲 Options de jeu</h3><label class="row"><input type="checkbox" id="rSpd" style="width:auto"' + (st.speed ? " checked" : "") + '><span style="flex:1">⚡ <b>Bonus de rapidité</b> : +1 point à l\'équipe qui trouve le titre en premier (pour chaque morceau)</span></label><label class="row"><input type="checkbox" id="rJk" style="width:auto"' + (st.jokers ? " checked" : "") + '><span style="flex:1">🃏 <b>Jokers</b> : chaque équipe a un joker ×2 (sur une manche, à jouer pendant son 1er morceau) et un indice (premières lettres), une seule fois chacun</span></label><p class="muted small">Pris en compte au lancement de la partie, et expliqués dans les règles.</p></div>' +
     '<div class="card keep"><h3>Noms d\'équipe</h3><label class="row"><input type="checkbox" id="rTN" style="width:auto"' + (st.teamNames !== false ? " checked" : "") + '> Les chefs d\'équipe choisissent leur nom sur leur téléphone (avant le début de la partie)</label><p class="muted small">Sinon, les noms tirés au sort (modifiables dans Équipes) sont gardés.</p></div>' +
     '<div class="card keep"><h3>Barème et chrono</h3><div class="row"><label class="grow">Points pour le titre<input type="number" id="rPT" min="0" max="10" value="' + st.scoring.title + '"></label><label class="grow">Points pour l\'artiste<input type="number" id="rPA" min="0" max="10" value="' + st.scoring.artist + "\"></label></div>" +
@@ -4423,6 +4468,7 @@ function tabReglages(v) {
   $("#rTN").onchange = (e) => { st.teamNames = e.target.checked; partialSave({ teamNames: st.teamNames }); };
   $("#rSpd").onchange = (e) => { st.speed = e.target.checked; partialSave({ speed: st.speed }); };
   $("#rJk").onchange = (e) => { st.jokers = e.target.checked; partialSave({ jokers: st.jokers }); };
+  bindRemote(st, v, partialSave);
   $("#rSS").onchange = (e) => { st.soundScreen = e.target.checked; partialSave({ soundScreen: st.soundScreen }); toast(st.soundScreen ? "📺 Le son sortira de l'écran géant" : "📻 Le son sortira du téléphone de la sono"); };
   const setCode = async (kind) => {
     const c = await ask(kind === "anim" ? "Nouveau code animateur" : kind === "aide" ? "Code de l'assistant" : "Code du DJ", { numeric: true, type: "tel", help: "3 à 12 caractères (4 chiffres conseillés). Notez-le bien !" });

@@ -11,7 +11,7 @@ const json = (o, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-const APP_V = "2026-12-02-02h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
+const APP_V = "2026-12-02-03h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
 const defaultSetup = () => ({
   name: "Blind test",
   codes: { anim: null, dj: null },
@@ -454,6 +454,10 @@ export class Soiree extends DurableObject {
       teamNames: setup.teamNames !== false,
       // 📺 le son (extraits, bruitages, ambiance) sort de l'écran géant (HDMI) au lieu du téléphone de la sono
       soundScreen: !!setup.soundScreen,
+      // 🌍 jeu à distance / sans écran géant
+      phScr: !!setup.phScr, // l'écran géant s'affiche aussi sur les téléphones des équipes
+      sndMode: setup.sndMode || "one", // one = un seul appareil · all = chaque téléphone d'équipe · remote = seulement les équipes à distance
+      remoteIds: Array.isArray(setup.remoteIds) ? setup.remoteIds : [],
       snd: (() => { const c = game.status === "running" && setup.manches[game.m] && setup.manches[game.m].songs[game.k]; return c && !c.qz ? { o: Number(c.o) || 0, d: Number(c.d) || 0 } : null; })(),
       // ❓ manche quiz : les questions déjà posées (la question en cours dès que l'animateur la lance)
       qz: (() => { const mm = game.status === "running" && setup.manches[game.m]; if (!mm || (mm.label2 || "") !== "Réponse") return null; const n = (game.states || [])[game.m] === "open" ? game.k + (game.started ? 1 : 0) : mm.songs.length; return mm.songs.slice(0, n).map((x) => ({ q: x.t, ch: x.ch || null })); })(),
@@ -515,7 +519,7 @@ export class Soiree extends DurableObject {
     // Morceau à jouer par l'écran géant (appel interne seulement : /api/internal est bloqué de l'extérieur)
     if (path === "/internal/scrsong" && method === "GET") {
       const g = this.game, m = Number(url.searchParams.get("m")), k = Number(url.searchParams.get("k"));
-      if (!this.setup.soundScreen || g.status !== "running" || m !== g.m || (k !== g.k && k !== g.k + 1)) return json({ error: "non" }, 404);
+      if (!(this.setup.soundScreen || this.setup.sndMode === "all" || this.setup.sndMode === "remote") || g.status !== "running" || m !== g.m || (k !== g.k && k !== g.k + 1)) return json({ error: "non" }, 404);
       const sg = this.setup.manches[m] && this.setup.manches[m].songs[k];
       if (!sg || sg.qz) return json({ error: "non" }, 404);
       return json({ t: sg.t, a: sg.a, pv: sg.pv || null });
@@ -772,6 +776,9 @@ export class Soiree extends DurableObject {
       }
       if (typeof s.teamNames === "boolean") this.setup.teamNames = s.teamNames;
       if (typeof s.soundScreen === "boolean") this.setup.soundScreen = s.soundScreen;
+      if (typeof s.phScr === "boolean") this.setup.phScr = s.phScr;
+      if (["one", "all", "remote"].includes(s.sndMode)) this.setup.sndMode = s.sndMode;
+      if (Array.isArray(s.remoteIds)) this.setup.remoteIds = s.remoteIds.map(Number).filter((x) => x > 0).slice(0, 60);
       if (typeof s.arbOff === "boolean") this.setup.arbOff = s.arbOff;
       if (typeof s.speed === "boolean") this.setup.speed = s.speed;
       if (typeof s.jokers === "boolean") this.setup.jokers = s.jokers;
