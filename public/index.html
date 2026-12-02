@@ -297,7 +297,7 @@ ol.pl{padding-left:22px;margin:6px 0}ol.pl li{margin:5px 0}ol.pl li.done{opacity
 @keyframes jkpulse{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(255,210,63,.7)}50%{transform:scale(1.04);box-shadow:0 0 0 8px rgba(255,210,63,0)}}.jkgo{animation:jkpulse 1.1s infinite}
 @media(min-width:900px){#tJk .jkbar{left:auto;right:auto;top:50%;bottom:auto;transform:translateY(-50%);left:10px;flex-direction:column;width:150px;border:2px solid var(--line);border-radius:16px}#tJk .jkbar .btn{width:100%;min-height:64px}#tJk .jkpad{display:none}#tJk .jkh{left:auto;right:auto;left:170px;bottom:auto;top:50%;max-width:420px}}.jkh{margin-top:8px;padding:10px;border-radius:10px;background:var(--bg2);border:1px dashed var(--warn);font-size:1.1rem;letter-spacing:1px}
 #printRoot{display:none}
-#verBar{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:98;background:var(--ok);color:#06281c;font-weight:800;text-align:center;padding:14px;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.5);cursor:pointer}
+#verBar{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:98;background:var(--ok);color:#06281c;font-weight:800;text-align:center;padding:14px;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.5);cursor:pointer}#verBar.wait{background:#ffb238;color:#2b1a00;font-size:.9rem}
 body.printing #verBar{display:none}
 body.essai::after{content:"";position:fixed;inset:0;border:4px solid #ff9f1a;pointer-events:none;z-index:99}
 #essaiBar{background:#ff9f1a;color:#2b1a00;font-weight:700;font-size:14px;padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top));display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
@@ -563,7 +563,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-12-02-04h";
+const APP_V = "2026-12-02-05h";
 // 🔍 Pas de zoom involontaire (pincement à deux doigts, double toucher, champ de saisie) ; si l'écran est quand même zoomé, il revient à la normale
 (function () {
   // si l'écran est déjà zoomé, on laisse pincer pour pouvoir le rétrécir
@@ -594,9 +594,19 @@ function checkVersion(v) {
   if (r === "screen") { location.reload(); return; }
   S.verShown = true;
   const b = document.createElement("div"); b.id = "verBar";
-  b.innerHTML = "🔄 Nouvelle version de l'appli : touchez ici pour mettre à jour";
-  b.onclick = () => freshReload(S.wantApp || "");
   document.body.appendChild(b);
+  verReady(b, S.wantApp || "");
+}
+// 🔄 on ne propose de recharger que quand la nouvelle page est vraiment en ligne (sinon on attend et on réessaie tout seul)
+async function verReady(b, app) {
+  let live = "";
+  try { const t = await (await fetch("/?_=" + Date.now(), { cache: "no-store" })).text(); const m = t.match(/const APP_V = "([^"]+)"/); live = m ? m[1] : ""; } catch (e) {}
+  const ok = live && live !== APP_V && (!app || live === app);
+  if (ok) { b.className = "ok"; b.innerHTML = "✅ Mise à jour prête : touchez ici pour l'installer"; b.onclick = () => { b.innerHTML = "⏳ Installation…"; freshReload(live); }; return; }
+  if (live === APP_V && !app) { b.remove(); S.verShown = false; return; } // fausse alerte
+  b.className = "wait"; b.onclick = null;
+  b.innerHTML = "⏳ Nouvelle version en cours de publication… l'appli vérifie toute seule (quelques minutes)";
+  clearTimeout(verReady.t); verReady.t = setTimeout(() => verReady(b, app), 20000);
 }
 // 🔄 rechargement qui contourne le cache (Safari / appli sur l'écran d'accueil) en gardant le lien (équipe, essai…)
 function freshReload(app) {
@@ -4503,7 +4513,7 @@ function tabDistrib(v) {
 /* ---- Onglet Réglages ---- */
 function tabReglages(v) {
   const st = S.draft;
-  v.innerHTML = '<div class="card keep"><h3>🏆 Palmarès</h3><p class="muted small">Les vainqueurs de chaque partie, gardés même après une remise à zéro. « 🖨 Affiche » refait l\'affiche A4 quand vous voulez.</p><div id="hofL"><p class="muted small">Chargement…</p></div></div>' +
+  v.innerHTML = '<p class="small muted center" style="margin:4px 0 8px">📱 Version de l\'appli : <b>' + APP_V + "</b>" + (S.pub && S.pub.app && S.pub.app !== APP_V ? ' · <span style="color:var(--warn)">nouvelle version ' + esc(S.pub.app) + " en route</span>" : " · ✓ à jour") + "</p>" + '<div class="card keep"><h3>🏆 Palmarès</h3><p class="muted small">Les vainqueurs de chaque partie, gardés même après une remise à zéro. « 🖨 Affiche » refait l\'affiche A4 quand vous voulez.</p><div id="hofL"><p class="muted small">Chargement…</p></div></div>' +
     '<div class="card keep"><h3>🎨 Décor du podium</h3><p class="muted small">L\'image derrière le podium sur l\'écran géant : le décor de scène de l\'appli, ou votre propre image (logo de l\'amicale, photo de la salle…). Format paysage conseillé.</p><div id="pbgL"></div></div>' +
     '<div class="card keep"><h3>🔊 Bruitages</h3><p class="muted small">De vrais enregistrements. ▶ pour écouter ici, 🔎 pour en choisir un autre à l\'oreille, ✂️ pour régler le passage.</p><div id="sfxL"></div></div>' +
     '<div class="card keep" id="savesCard"><h3>💾 Mes parties enregistrées</h3><p class="muted small">Préparez une partie (équipes + manches), enregistrez-la : elle restera figée jusqu\'au jour J. Vous pouvez en garder plusieurs et charger celle du soir.</p>' +
