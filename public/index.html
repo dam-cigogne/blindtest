@@ -579,7 +579,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-12-02-10h";
+const APP_V = "2026-12-02-11h";
 // 🔍 Pas de zoom involontaire (pincement à deux doigts, double toucher, champ de saisie) ; si l'écran est quand même zoomé, il revient à la normale
 (function () {
   // si l'écran est déjà zoomé, on laisse pincer pour pouvoir le rétrécir
@@ -2390,6 +2390,9 @@ function renderScreen(app) {
   S.tick = tickScreen; tickScreen();
 }
 /* ❓ Sons des questions de quiz : petit « whoosh », lecture de la question à voix haute, suspense à la fin du chrono */
+// 📱 Quiz lu / sonné sur le téléphone de l'animateur (par défaut quand il joue aussi)
+function qzHere() { return !!LS.get("bt_qzhere", !!blindTeam()); }
+function qzHereSet(on) { LS.set("bt_qzhere", on); if (on) { LS.set("bt_audio", true); try { sfxUnlock(); } catch (x) {} qzVoice("La question sera lue ici."); } else try { speechSynthesis.cancel(); } catch (x) {} }
 function qzVoice(txt) {
   if (!txt) return;
   try {
@@ -2403,14 +2406,15 @@ function qzVoice(txt) {
 function qzTick() {
   const p = S.pub; if (!p || p.status !== "running") return;
   const man = p.manches && p.manches[p.m]; if (!isQzM(man) || !p.started) return;
-  if (!(scrSono() || sonoOn())) return; // seulement l'appareil (ou les téléphones) d'où sort le son
+  if (!(scrSono() || sonoOn() || (S.sess && S.sess.role === "anim" && qzHere()))) return; // l'appareil d'où sort le son, ou l'animateur qui l'a demandé
   const o = Object.assign({ music: true, read: true }, p.qzSnd || {}), key = p.runId + ":" + p.m + ":" + p.k + ":" + p.phaseStart;
   if (S.qzK !== key) {
     const first = S.qzK === undefined; S.qzK = key; S.qzTic = false;
     const f0 = phase(); if (first && f0.ph !== "play") return; // page ouverte en cours de route : pas de rattrapage
     if (o.music) sfxPlay("whoosh");
     const q = (p.qz || [])[p.k];
-    if (o.read && q) setTimeout(() => { if (S.qzK === key) qzVoice(q.q + (q.ch ? " " + q.ch.map((c, j) => "ABCDEF"[j] + " : " + c).join(". ") : "")); }, 700);
+    const said = S.qzSaid && S.qzSaid.startsWith(p.m + ":" + p.k + ":") && Date.now() - Number(S.qzSaid.split(":")[2]) < 8000; // déjà lue au moment du clic (iPhone)
+    if (o.read && q && !said) setTimeout(() => { if (S.qzK === key) qzVoice(q.q + (q.ch ? " " + q.ch.map((c, j) => "ABCDEF"[j] + " : " + c).join(". ") : "")); }, 700);
   }
   const f = phase();
   if (o.music && !S.qzTic && f.ph === "play" && f.left > 0 && f.left <= 7) { S.qzTic = true; sfxPlay("tictac"); }
@@ -2798,7 +2802,8 @@ function tabJeu(v) {
       '<div class="sa">' + (BL ? (song.ch && song.ch.length ? "🙈 Touchez votre réponse ci-dessus (équipe " + blindTeam().id + ")" : "🙈 Réponse cachée : répondez dans ✍️ Mes réponses") : "✓ Réponse : " + esc(song.a)) + "</div></div>" +
       '<div class="row"><button class="btn ghost" id="gPrev" title="Revenir à la question précédente"' + (g.k === 0 ? " disabled" : "") + '>◀ Retour</button><button class="btn ok grow" id="gPlay">▶ Lancer la question</button><button class="btn alt" id="gNext"' + (g.k >= man.songs.length - 1 ? " disabled" : "") + ">▶▶</button></div>" +
       '<div id="aTimer" class="timer"></div>' + autoHtml() +
-      '<p class="muted small">Le bouton vert affiche la question sur l\'écran et les téléphones et démarre le chrono' + ((st.qzSnd || {}).read !== false ? " (elle est lue à voix haute)" : "") + ". ▶▶ = question suivante.</p>" +
+      '<p class="muted small">Le bouton vert affiche la question sur l\'écran et les téléphones et démarre le chrono' + ((st.qzSnd || {}).read !== false ? " (elle est lue à voix haute)" : "") + ". ▶▶ = question suivante. Temps et sons : ⚙️ Réglages → 🔊 Son & écrans.</p>" +
+      '<label class="row small" style="margin:4px 0"><input type="checkbox" id="aQH" style="width:auto"' + (qzHere() ? " checked" : "") + '><span style="flex:1">🗣 Lire la question et faire les sons <b>sur ce téléphone</b></span></label>' +
       "<p>📥 Réponses reçues : <b>" + nAns + " / " + st.teams.length + "</b> équipes</p>" +
       '<button class="btn big warn" id="gClose">🔒 Clore la manche et corriger</button>' +
       '<div class="row"><button class="btn ghost sm" id="gTest">🧪 Réponses d\'essai (test)</button></div>';
@@ -2838,8 +2843,9 @@ function tabJeu(v) {
   if ($("#liveDet")) $("#liveDet").ontoggle = (e) => { S.liveOpen = e.target.open; };
   const on = (id, fn) => { const e = $("#" + id); if (e) e.onclick = fn; };
   const combo = LS.get("bt_combo", false);
-  on("gPlay", async () => { if (d.pub.started && phase().ph !== "done" && !(await confirmBox("Le chrono tourne déjà. Le relancer ?", "Relancer"))) return; if (combo && !scrOn() && !isQzM(man)) { sonoLocal(); pvGo(song, p.extractSec); } gameAct("play"); });
+  on("gPlay", async () => { if (d.pub.started && phase().ph !== "done" && !(await confirmBox("Le chrono tourne déjà. Le relancer ?", "Relancer"))) return; if (combo && !scrOn() && !isQzM(man)) { sonoLocal(); pvGo(song, p.extractSec); } if (isQzM(man) && qzHere()) { try { sfxUnlock(); } catch (x) {} if ((st.qzSnd || {}).read !== false) { qzVoice(song.t + (song.ch ? " " + song.ch.map((c, j) => "ABCDEF"[j] + " : " + c).join(". ") : "")); S.qzSaid = g.m + ":" + g.k + ":" + Date.now(); } } gameAct("play"); });
   if ($("#aAuto")) $("#aAuto").onchange = (e) => { LS.set("bt_auto", Number(e.target.value) || 0); toast(Number(e.target.value) ? "⏩ Enchaînement auto activé" : "Enchaînement auto coupé"); S.lastSig = ""; renderTab(); };
+  if ($("#aQH")) $("#aQH").onchange = (e) => qzHereSet(e.target.checked);
   $$("[data-myc]", v).forEach((b) => (b.onclick = () => myAnswerTap(g.m, g.k, Number(b.dataset.myc), v)));
   on("gNext", () => nextWithUndo(gameAct)); on("gPrev", () => { pvStop(); gameAct("prev"); });
   on("aStop", pvStop);
@@ -4706,7 +4712,9 @@ function tabReglages(v) {
     '<div class="row"><span class="grow">Code DJ : <b>' + (st.codes.dj ? esc(st.codes.dj) : '<span style="color:var(--ko)">non défini</span>') + '</b></span><button class="btn ghost sm" id="rCD">' + (st.codes.dj ? "Changer" : "Définir") + "</button></div>" +
     "</div>" + arbCard(st) +
     '<div class="card keep" id="sndCard"><h3>🔈 Son</h3><label class="row"><input type="checkbox" id="rSS" style="width:auto"' + (st.soundScreen ? " checked" : "") + '><span style="flex:1">📺 <b>Le son sort de l\'écran géant</b> (extraits, bruitages, ambiance) : par le câble HDMI du dongle TV ou de l\'ordinateur, vers le vidéoprojecteur ou la télé.</span></label><p class="muted small">Plus besoin de brancher un téléphone à la sono : tous les téléphones deviennent des télécommandes. Sinon, le son sort du téléphone coché « 📻 Les sons sortent de CE téléphone ». Sur un ordinateur ou le navigateur du vidéoprojecteur, cliquez une fois sur l\'écran géant pour autoriser le son (l\'appli TV n\'en a pas besoin).</p></div>' +
-    '<div class="card keep"><h3>❓ Sons du quiz</h3><label class="row"><input type="checkbox" id="rQM" style="width:auto"' + ((st.qzSnd || {}).music !== false ? " checked" : "") + '><span style="flex:1">🎶 <b>Petit son à chaque question</b> et ⏰ suspense dans les 7 dernières secondes</span></label><label class="row"><input type="checkbox" id="rQR" style="width:auto"' + ((st.qzSnd || {}).read !== false ? " checked" : "") + '><span style="flex:1">🗣 <b>Lire la question à voix haute</b> (avec les choix A, B, C, D)</span></label><p class="muted small">Le son sort du même appareil que la musique (sono, écran géant ou téléphones à distance).</p></div>' +
+    '<div class="card keep"><h3>❓ Quiz : sons et temps</h3><label class="row"><input type="checkbox" id="rQM" style="width:auto"' + ((st.qzSnd || {}).music !== false ? " checked" : "") + '><span style="flex:1">🎶 <b>Petit son à chaque question</b> et ⏰ suspense dans les 7 dernières secondes</span></label><label class="row"><input type="checkbox" id="rQR" style="width:auto"' + ((st.qzSnd || {}).read !== false ? " checked" : "") + '><span style="flex:1">🗣 <b>Lire la question à voix haute</b> (avec les choix A, B, C, D)</span></label><p class="muted small">Le son sort du même appareil que la musique (sono, écran géant ou téléphones à distance).</p>' +
+      '<label class="row"><input type="checkbox" id="rQH" style="width:auto"' + (qzHere() ? " checked" : "") + '><span style="flex:1">📱 <b>Lire et sonner aussi sur CE téléphone</b> (pratique quand vous jouez seul ou sans écran)</span></label>' +
+      '<label class="row" style="align-items:center"><span style="flex:1">⏱ <b>Temps pour répondre</b> à chaque question</span><select id="rQS" style="width:auto">' + [[0, "Selon la question (≈ 20 s)"], [10, "10 s"], [15, "15 s"], [20, "20 s"], [30, "30 s"], [45, "45 s"], [60, "1 min"], [90, "1 min 30"]].map(([x, l]) => '<option value="' + x + '"' + (x === (Number((st.qzSnd || {}).sec) || 0) ? " selected" : "") + ">" + l + "</option>").join("") + "</select></label></div>" +
     '<div class="card keep"><h3>🎨 Apparence</h3><p class="muted small">Les couleurs de l\'appli, pour tous les téléphones et l\'écran géant.</p><div class="thm">' +
       [["neon", "🌃 Néon soirée"], ["classic", "✨ Classique"], ["noel", "🎄 Noël"]].map(([k, l]) => '<button data-thm="' + k + '"' + ((st.theme || "neon") === k ? ' class="on"' : "") + ">" + l + "</button>").join("") + "</div></div>" +
     remoteCard(st) +
@@ -4736,8 +4744,9 @@ function tabReglages(v) {
   $("#rSpd").onchange = (e) => { st.speed = e.target.checked; partialSave({ speed: st.speed }); };
   $("#rJk").onchange = (e) => { st.jokers = e.target.checked; partialSave({ jokers: st.jokers }); };
   bindRemote(st, v, partialSave);
-  const qzs = () => { st.qzSnd = { music: $("#rQM").checked, read: $("#rQR").checked }; partialSave({ qzSnd: st.qzSnd }); };
-  $("#rQM").onchange = qzs; $("#rQR").onchange = qzs;
+  const qzs = () => { st.qzSnd = { music: $("#rQM").checked, read: $("#rQR").checked, sec: Number($("#rQS").value) || 0 }; partialSave({ qzSnd: st.qzSnd }); };
+  $("#rQM").onchange = qzs; $("#rQR").onchange = qzs; $("#rQS").onchange = () => { qzs(); toast(Number($("#rQS").value) ? "⏱ " + $("#rQS").value + " s pour chaque question" : "⏱ Temps propre à chaque question"); };
+  $("#rQH").onchange = (e) => qzHereSet(e.target.checked);
   $$("[data-thm]", v).forEach((b) => (b.onclick = () => { st.theme = b.dataset.thm; applyTheme(st.theme); partialSave({ theme: st.theme }); $$("[data-thm]", v).forEach((x) => x.classList.toggle("on", x === b)); }));
   $("#rSS").onchange = (e) => { st.soundScreen = e.target.checked; partialSave({ soundScreen: st.soundScreen }); toast(st.soundScreen ? "📺 Le son sortira de l'écran géant" : "📻 Le son sortira du téléphone de la sono"); };
   const setCode = async (kind) => {
@@ -4797,7 +4806,7 @@ function rSecOf(t) {
   t = t.toLowerCase();
   if (/palmar|parties enregistr|déjà joués|réutiliser/.test(t)) return "histo";
   if (/codes d|arbitre/.test(t)) return "acces";
-  if (/son\b|sons du quiz|bruitage|distance|décor|adresse de l|dongle|apparence/.test(t)) return "son";
+  if (/son\b|sons du quiz|quiz : sons|bruitage|distance|décor|adresse de l|dongle|apparence/.test(t)) return "son";
   return "partie";
 }
 function rSections(v) {

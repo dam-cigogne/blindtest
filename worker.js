@@ -11,7 +11,7 @@ const json = (o, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-const APP_V = "2026-12-02-10h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
+const APP_V = "2026-12-02-11h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
 const defaultSetup = () => ({
   name: "Blind test",
   codes: { anim: null, dj: null },
@@ -431,9 +431,9 @@ export class Soiree extends DurableObject {
       started: game.started,
       phaseStart: game.phaseStart,
       // durée de l'extrait : celle réglée pour le morceau en cours, sinon celle par défaut
-      extractSec: (() => { const mm = game.status === "running" && setup.manches[game.m], c = mm && mm.songs[game.k]; if (mm && mm.fx === "flash") return 1; return (c && c.d) || setup.extractSec; })(),
+      extractSec: (() => { const mm = game.status === "running" && setup.manches[game.m], c = mm && mm.songs[game.k]; if (mm && mm.fx === "flash") return 1; const qs = (setup.qzSnd || {}).sec; if (mm && (mm.label2 || "") === "Réponse" && qs) return qs; return (c && c.d) || setup.extractSec; })(),
       extractBase: setup.extractSec,
-      answerSec: setup.answerSec,
+      answerSec: (() => { const mm = game.status === "running" && setup.manches[game.m]; return mm && (mm.label2 || "") === "Réponse" && (setup.qzSnd || {}).sec ? 0 : setup.answerSec; })(), // ❓ quiz : tout le temps réglé sert à répondre
       showRanking: !!game.showRanking,
       speed: game.status === "setup" ? !!setup.speed : !!game.speed, jokers: game.status === "setup" ? !!setup.jokers : !!game.jokers,
       // ✋ « On est prêts » : ouvert au début de chaque manche, avant le 1er extrait
@@ -780,7 +780,7 @@ export class Soiree extends DurableObject {
       if (typeof s.soundScreen === "boolean") this.setup.soundScreen = s.soundScreen;
       if (typeof s.phScr === "boolean") this.setup.phScr = s.phScr;
       if (["neon", "classic", "noel"].includes(s.theme)) this.setup.theme = s.theme;
-      if (s.qzSnd && typeof s.qzSnd === "object") this.setup.qzSnd = { music: s.qzSnd.music !== false, read: s.qzSnd.read !== false };
+      if (s.qzSnd && typeof s.qzSnd === "object") this.setup.qzSnd = { music: s.qzSnd.music !== false, read: s.qzSnd.read !== false, sec: Math.max(0, Math.min(120, Number(s.qzSnd.sec) || 0)) || undefined };
       if (["one", "all", "remote"].includes(s.sndMode)) this.setup.sndMode = s.sndMode;
       if (Array.isArray(s.remoteIds)) this.setup.remoteIds = s.remoteIds.map(Number).filter((x) => x > 0).slice(0, 60);
       if (typeof s.arbOff === "boolean") this.setup.arbOff = s.arbOff;
