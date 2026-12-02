@@ -2637,6 +2637,37 @@ const gameAct = async (action, extra) => {
   try { await api("/game", { method: "POST", body: Object.assign({ action }, extra || {}) }); bgAuto(action); S.lastSig = ""; pollNow(); return true; }
   catch (e) { toast(e.message, 3500); return false; }
 };
+/* ⏩ Enchaînement auto : à la fin du chrono, attendre X s puis passer et lancer tout seul le suivant */
+const autoSec = () => Number(LS.get("bt_auto", 0)) || 0;
+function autoHtml() {
+  const v = autoSec();
+  return '<div class="row autor" style="margin:6px 0;align-items:center"><span class="small"><b>⏩ Enchaînement auto</b></span><select id="aAuto" style="width:auto;flex:1">' +
+    [[0, "Non, je passe à la main"], [3, "Oui, 3 s de pause"], [5, "Oui, 5 s de pause"], [10, "Oui, 10 s de pause"], [15, "Oui, 15 s de pause"], [30, "Oui, 30 s de pause"]].map(([x, l]) => '<option value="' + x + '"' + (x === v ? " selected" : "") + ">" + l + "</option>").join("") + "</select></div>" +
+    (v ? '<p class="muted small" style="margin:0 0 6px">Lancez le 1er avec le bouton vert : ensuite tout s\'enchaîne seul, chrono puis ' + v + " s de pause, jusqu'au dernier. Vous pouvez répondre dans ✍️ Mes réponses pendant ce temps.</p>" : "");
+}
+function autoLeft() {
+  const d = S.data, p = S.pub, v = autoSec(); if (!v || !d || !p || !S.sess || S.sess.role !== "anim") return null;
+  const g = d.game; if (!g || g.status !== "running" || g.states[g.m] !== "open" || !p.started) return null;
+  const f = phase(); if (f.ph !== "done") return null;
+  const man = d.setup.manches[g.m]; if (!man || g.k >= man.songs.length - 1) return -1;
+  const end = p.phaseStart + (p.extractSec + p.answerSec) * 1000;
+  return Math.max(0, Math.ceil((end + v * 1000 - (Date.now() + S.offset)) / 1000));
+}
+setInterval(async () => {
+  const L = autoLeft(); if (L === null) return;
+  const p = S.pub, key = p.runId + ":" + p.m + ":" + p.k + ":" + p.phaseStart;
+  if (L === -1) { if (S.autoEnd !== key) { S.autoEnd = key; toast("⏩ C'était le dernier : clôturez la manche dans 🎮 Jeu", 5000); } return; }
+  if (L > 0 || S.autoK === key || S.autoBusy) return;
+  S.autoK = key; S.autoBusy = true;
+  try {
+    const d = S.data, g = d.game, man = d.setup.manches[g.m], nx = man.songs[g.k + 1];
+    pvStop();
+    if (await gameAct("next")) {
+      if (LS.get("bt_combo", false) && !scrOn() && !isQzM(man) && audioOn()) { sonoLocal(); pvGo(nx, p.extractSec); }
+      await gameAct("play");
+    }
+  } finally { S.autoBusy = false; }
+}, 500);
 
 
 /* ---- Données fictives (mode essai) ---- */
@@ -2753,7 +2784,7 @@ function tabJeu(v) {
     if (QZ) h += '<div id="gReady"></div><div style="margin-top:10px" class="muted">❓ Question ' + (g.k + 1) + " / " + man.songs.length + '</div><div class="song"><div class="st">' + esc(song.t) + "</div>" +
       (song.ch && song.ch.length ? '<div class="qzch">' + song.ch.map((c, j) => '<div class="' + (!BL && c === song.a ? "ok" : "") + '"><b>' + "ABCDEF"[j] + "</b> " + esc(c) + "</div>").join("") + "</div>" : "") +
       '<div class="sa">' + (BL ? "🙈 Réponse cachée : à vous de trouver !" : "✓ Réponse : " + esc(song.a)) + "</div></div>" +
-      '<div id="aTimer" class="timer"></div>' +
+      '<div id="aTimer" class="timer"></div>' + autoHtml() +
       '<div class="row"><button class="btn ghost" id="gPrev" title="Revenir à la question précédente"' + (g.k === 0 ? " disabled" : "") + '>◀ Retour</button><button class="btn ok grow" id="gPlay">▶ Lancer la question</button><button class="btn alt" id="gNext"' + (g.k >= man.songs.length - 1 ? " disabled" : "") + ">▶▶</button></div>" +
       '<p class="muted small">Le bouton vert affiche la question sur l\'écran et les téléphones et démarre le chrono' + ((st.qzSnd || {}).read !== false ? " (elle est lue à voix haute)" : "") + ". ▶▶ = question suivante.</p>" +
       "<p>📥 Réponses reçues : <b>" + nAns + " / " + st.teams.length + "</b> équipes</p>" +
@@ -2761,7 +2792,7 @@ function tabJeu(v) {
       '<div class="row"><button class="btn ghost sm" id="gTest">🧪 Réponses d\'essai (test)</button></div>';
     else h += '<div id="gReady"></div><div style="margin-top:10px" class="muted">Morceau ' + (g.k + 1) + " / " + man.songs.length + '</div><div class="song"><div class="st' + (BL && !QZ ? ' bhid' : '') + '">' + (BL && !QZ ? "🙈 Morceau caché" : esc(song.t)) + '</div><div class="sa">' + (BL ? (QZ ? "🙈 Réponse cachée" : "Vous jouez avec l'équipe " + blindTeam().id + " : à vous de trouver !") : esc(song.a)) + '</div><div class="sh">▶ Passage : ' + esc(song.h || "Refrain") + '</div></div>' +
       (LS.get("bt_combo", false) ? (audioOn() ? pvBox(song, "aPv") : "") + audioToggle("aAud") + (audioOn() ? sonoToggle("aSono") : "") + (audioOn() ? '<details class="mlk"><summary class="muted small">Autres sources (secours)</summary>' + musicLinks(song) + "</details>" : musicLinks(song)) : musicLinks(song)) +
-      '<div id="aTimer" class="timer"></div>' +
+      '<div id="aTimer" class="timer"></div>' + autoHtml() +
       '<div class="row"><button class="btn ghost" id="gPrev" title="Revenir au morceau précédent"' + (g.k === 0 ? " disabled" : "") + '>◀ Retour</button><button class="btn ok grow" id="gPlay">▶ ' + (LS.get("bt_combo", false) ? "Je lance l\'extrait" : "Lancer l\'extrait (sono du DJ)") + '</button><button class="btn alt" id="gNext"' + (g.k >= man.songs.length - 1 ? " disabled" : "") + ">▶▶</button></div>" +
       '<button class="btn ko pvstop" id="aStop" style="display:none;width:100%">⏹ Couper la musique</button>' +
       (LS.get("bt_combo", false) ? "" : '<button class="btn ghost" id="aCut" style="width:100%;margin-top:6px">⏹ Couper la musique chez le DJ</button>') +
@@ -2796,6 +2827,7 @@ function tabJeu(v) {
   const on = (id, fn) => { const e = $("#" + id); if (e) e.onclick = fn; };
   const combo = LS.get("bt_combo", false);
   on("gPlay", async () => { if (d.pub.started && phase().ph !== "done" && !(await confirmBox("Le chrono tourne déjà. Le relancer ?", "Relancer"))) return; if (combo && !scrOn() && !isQzM(man)) { sonoLocal(); pvGo(song, p.extractSec); } gameAct("play"); });
+  if ($("#aAuto")) $("#aAuto").onchange = (e) => { LS.set("bt_auto", Number(e.target.value) || 0); toast(Number(e.target.value) ? "⏩ Enchaînement auto activé" : "Enchaînement auto coupé"); S.lastSig = ""; renderTab(); };
   on("gNext", () => nextWithUndo(gameAct)); on("gPrev", () => { pvStop(); gameAct("prev"); });
   on("aStop", pvStop);
   on("aCut", () => gameAct("cut").then(() => toast("⏹ Demande envoyée à la sono du DJ")));
@@ -2821,7 +2853,7 @@ function tabJeu(v) {
   on("gFin", async () => { if (await confirmBox("Terminer la partie ? Le podium restera caché tant que vous ne l'affichez pas.", "Terminer")) gameAct("nextManche"); });
   $$("[data-rv]", v).forEach((b) => (b.onclick = () => review(g.m, Number(b.dataset.tid), Number(b.dataset.i), b.dataset.f, b.dataset.rv)));
   $$("[data-cyc]", v).forEach((b) => (b.onclick = () => { const cur = b.dataset.st; review(g.m, Number(b.dataset.tid), Number(b.dataset.i), b.dataset.f, cur === "ok" ? "ko" : "ok"); }));
-  S.tick = () => { const t = $("#aTimer"); if (!t) return; const f = phase(); if (S.aPh === "play" && f.ph === "write" && navigator.vibrate) navigator.vibrate([200, 100, 200]); S.aPh = f.ph; const QZ = S.data && S.data.setup && isQzM(S.data.setup.manches[S.data.game.m]); const h2 = QZ ? (f.ph === "play" ? "❓ Les équipes répondent : " + f.left + " s" : f.ph === "write" ? "⏳ Dernières secondes : " + f.left + " s" : f.ph === "done" ? "✓ Terminé → question suivante" : "Prêt : ▶ lance la question") : f.ph === "play" ? "🎵 MUSIQUE – coupez dans " + f.left + " s" : f.ph === "write" ? "⏹ COUPEZ ! Silence " + f.left + " s" : f.ph === "done" ? "✓ Terminé" : "En attente du DJ"; if (t._h !== h2) { t._h = h2; t.textContent = h2; t.className = "timer " + f.ph; } };
+  S.tick = () => { const t = $("#aTimer"); if (!t) return; const f = phase(); if (S.aPh === "play" && f.ph === "write" && navigator.vibrate) navigator.vibrate([200, 100, 200]); S.aPh = f.ph; const QZ = S.data && S.data.setup && isQzM(S.data.setup.manches[S.data.game.m]), AL = autoLeft(); const h2 = AL > 0 ? "⏩ Suivant dans " + AL + " s" : AL === 0 ? "⏩ C'est reparti…" : QZ ? (f.ph === "play" ? "❓ Les équipes répondent : " + f.left + " s" : f.ph === "write" ? "⏳ Dernières secondes : " + f.left + " s" : f.ph === "done" ? "✓ Terminé → question suivante" : "Prêt : ▶ lance la question") : f.ph === "play" ? "🎵 MUSIQUE – coupez dans " + f.left + " s" : f.ph === "write" ? "⏹ COUPEZ ! Silence " + f.left + " s" : f.ph === "done" ? "✓ Terminé" : "En attente du DJ"; if (t._h !== h2) { t._h = h2; t.textContent = h2; t.className = "timer " + f.ph; } };
   S.tick();
 }
 /* ---- Présentation des règles ---- */
