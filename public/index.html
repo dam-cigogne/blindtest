@@ -578,7 +578,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-12-02-06h";
+const APP_V = "2026-12-02-07h";
 // 🔍 Pas de zoom involontaire (pincement à deux doigts, double toucher, champ de saisie) ; si l'écran est quand même zoomé, il revient à la normale
 (function () {
   // si l'écran est déjà zoomé, on laisse pincer pour pouvoir le rétrécir
@@ -2352,6 +2352,34 @@ function renderScreen(app) {
   app.ondblclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); };
   S.tick = tickScreen; tickScreen();
 }
+/* ❓ Sons des questions de quiz : petit « whoosh », lecture de la question à voix haute, suspense à la fin du chrono */
+function qzVoice(txt) {
+  if (!txt) return;
+  try {
+    if (!window.speechSynthesis) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(txt); u.lang = "fr-FR"; u.rate = 1; u.pitch = 1;
+    const v = speechSynthesis.getVoices().filter((x) => /^fr/i.test(x.lang)); if (v.length) u.voice = v.find((x) => /amélie|thomas|audrey|google/i.test(x.name)) || v[0];
+    speechSynthesis.speak(u);
+  } catch (e) {}
+}
+function qzTick() {
+  const p = S.pub; if (!p || p.status !== "running") return;
+  const man = p.manches && p.manches[p.m]; if (!isQzM(man) || !p.started) return;
+  if (!(scrSono() || sonoOn())) return; // seulement l'appareil (ou les téléphones) d'où sort le son
+  const o = Object.assign({ music: true, read: true }, p.qzSnd || {}), key = p.runId + ":" + p.m + ":" + p.k + ":" + p.phaseStart;
+  if (S.qzK !== key) {
+    const first = S.qzK === undefined; S.qzK = key; S.qzTic = false;
+    const f0 = phase(); if (first && f0.ph !== "play") return; // page ouverte en cours de route : pas de rattrapage
+    if (o.music) sfxPlay("whoosh");
+    const q = (p.qz || [])[p.k];
+    if (o.read && q) setTimeout(() => { if (S.qzK === key) qzVoice(q.q + (q.ch ? " " + q.ch.map((c, j) => "ABCDEF"[j] + " : " + c).join(". ") : "")); }, 700);
+  }
+  const f = phase();
+  if (o.music && !S.qzTic && f.ph === "play" && f.left > 0 && f.left <= 7) { S.qzTic = true; sfxPlay("tictac"); }
+}
+setInterval(qzTick, 400);
+["touchend", "click"].forEach((ev) => document.addEventListener(ev, () => { try { if (window.speechSynthesis && !S.ttsOk) { S.ttsOk = 1; const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } } catch (e) {} }, true));
 function tickScreen() {
   const el = $("#scPh"); if (!el || !S.pub) return;
   const f = phase();
@@ -4574,6 +4602,7 @@ function tabReglages(v) {
     '<div class="row"><span class="grow">Code DJ : <b>' + (st.codes.dj ? esc(st.codes.dj) : '<span style="color:var(--ko)">non défini</span>') + '</b></span><button class="btn ghost sm" id="rCD">' + (st.codes.dj ? "Changer" : "Définir") + "</button></div>" +
     "</div>" + arbCard(st) +
     '<div class="card keep" id="sndCard"><h3>🔈 Son</h3><label class="row"><input type="checkbox" id="rSS" style="width:auto"' + (st.soundScreen ? " checked" : "") + '><span style="flex:1">📺 <b>Le son sort de l\'écran géant</b> (extraits, bruitages, ambiance) : par le câble HDMI du dongle TV ou de l\'ordinateur, vers le vidéoprojecteur ou la télé.</span></label><p class="muted small">Plus besoin de brancher un téléphone à la sono : tous les téléphones deviennent des télécommandes. Sinon, le son sort du téléphone coché « 📻 Les sons sortent de CE téléphone ». Sur un ordinateur ou le navigateur du vidéoprojecteur, cliquez une fois sur l\'écran géant pour autoriser le son (l\'appli TV n\'en a pas besoin).</p></div>' +
+    '<div class="card keep"><h3>❓ Sons du quiz</h3><label class="row"><input type="checkbox" id="rQM" style="width:auto"' + ((st.qzSnd || {}).music !== false ? " checked" : "") + '><span style="flex:1">🎶 <b>Petit son à chaque question</b> et ⏰ suspense dans les 7 dernières secondes</span></label><label class="row"><input type="checkbox" id="rQR" style="width:auto"' + ((st.qzSnd || {}).read !== false ? " checked" : "") + '><span style="flex:1">🗣 <b>Lire la question à voix haute</b> (avec les choix A, B, C, D)</span></label><p class="muted small">Le son sort du même appareil que la musique (sono, écran géant ou téléphones à distance).</p></div>' +
     '<div class="card keep"><h3>🎨 Apparence</h3><p class="muted small">Les couleurs de l\'appli, pour tous les téléphones et l\'écran géant.</p><div class="thm">' +
       [["neon", "🌃 Néon soirée"], ["classic", "✨ Classique"], ["noel", "🎄 Noël"]].map(([k, l]) => '<button data-thm="' + k + '"' + ((st.theme || "neon") === k ? ' class="on"' : "") + ">" + l + "</button>").join("") + "</div></div>" +
     remoteCard(st) +
@@ -4603,6 +4632,8 @@ function tabReglages(v) {
   $("#rSpd").onchange = (e) => { st.speed = e.target.checked; partialSave({ speed: st.speed }); };
   $("#rJk").onchange = (e) => { st.jokers = e.target.checked; partialSave({ jokers: st.jokers }); };
   bindRemote(st, v, partialSave);
+  const qzs = () => { st.qzSnd = { music: $("#rQM").checked, read: $("#rQR").checked }; partialSave({ qzSnd: st.qzSnd }); };
+  $("#rQM").onchange = qzs; $("#rQR").onchange = qzs;
   $$("[data-thm]", v).forEach((b) => (b.onclick = () => { st.theme = b.dataset.thm; applyTheme(st.theme); partialSave({ theme: st.theme }); $$("[data-thm]", v).forEach((x) => x.classList.toggle("on", x === b)); }));
   $("#rSS").onchange = (e) => { st.soundScreen = e.target.checked; partialSave({ soundScreen: st.soundScreen }); toast(st.soundScreen ? "📺 Le son sortira de l'écran géant" : "📻 Le son sortira du téléphone de la sono"); };
   const setCode = async (kind) => {
@@ -4662,7 +4693,7 @@ function rSecOf(t) {
   t = t.toLowerCase();
   if (/palmar|parties enregistr|déjà joués|réutiliser/.test(t)) return "histo";
   if (/codes d|arbitre/.test(t)) return "acces";
-  if (/son\b|bruitage|distance|décor|adresse de l|dongle|apparence/.test(t)) return "son";
+  if (/son\b|sons du quiz|bruitage|distance|décor|adresse de l|dongle|apparence/.test(t)) return "son";
   return "partie";
 }
 function rSections(v) {
@@ -4670,7 +4701,7 @@ function rSections(v) {
   const cards = $$(":scope > .card", v);
   cards.forEach((c) => { const h = $("h3", c); c.dataset.sec = rSecOf(h ? h.textContent : ""); });
   // ordre logique dans chaque sous-onglet
-  const ORD = [/la soirée/i, /barème/i, /options de jeu/i, /noms d/i, /^🔈 son/i, /apparence/i, /distance/i, /adresse de l/i, /dongle/i, /décor/i, /bruitage/i, /codes d/i, /arbitre/i, /parties enregistr/i, /palmar/i, /déjà joués/i, /réutiliser/i];
+  const ORD = [/la soirée/i, /barème/i, /options de jeu/i, /noms d/i, /^🔈 son/i, /sons du quiz/i, /apparence/i, /distance/i, /adresse de l/i, /dongle/i, /décor/i, /bruitage/i, /codes d/i, /arbitre/i, /parties enregistr/i, /palmar/i, /déjà joués/i, /réutiliser/i];
   const rk = (c) => { const t = ($("h3", c) || {}).textContent || ""; const i = ORD.findIndex((r) => r.test(t)); return i < 0 ? 99 : i; };
   cards.slice().sort((x, y) => rk(x) - rk(y)).forEach((c) => v.appendChild(c));
   const nav = document.createElement("div"); nav.className = "rnav";
