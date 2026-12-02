@@ -300,7 +300,7 @@ ol.pl{padding-left:22px;margin:6px 0}ol.pl li{margin:5px 0}ol.pl li.done{opacity
 .sti{font-size:3.4vw}.stt{font-size:1.5vw;color:var(--mu);font-weight:700}.stv{font-size:2.3vw;font-weight:900;margin:.4vw 0}.sts{font-size:1.4vw;color:var(--mu)}
 #jkBan{position:fixed;left:50%;top:4vh;transform:translate(-50%,-30vh);z-index:90;background:linear-gradient(90deg,#ff9f1a,#ff4fa3);color:#fff;font-weight:900;font-size:3vw;padding:1.4vw 3vw;border-radius:1.5vw;box-shadow:0 1vw 3vw rgba(0,0,0,.6);transition:transform .5s cubic-bezier(.2,1.4,.4,1);white-space:nowrap}#jkBan.show{transform:translate(-50%,0)}
 .jkc{margin:10px 12px}.tnav{display:flex;gap:6px;margin:8px 12px}.tnav button{flex:1;padding:10px;border-radius:12px;border:2px solid var(--line);background:transparent;color:inherit;font-weight:800;font-size:1rem}.tnav button.on{background:var(--pri);border-color:var(--pri);color:#fff}
-@media (orientation:portrait){html.mirror .scr{zoom:2;width:50vw;max-width:50vw;min-height:50vh}}html.mirror #scOut,html.mirror .appv{display:none!important}#tScr{margin:0 8px}
+@media (orientation:portrait){html.mirror .scr{zoom:2;width:50vw;max-width:50vw;min-height:50vh}}html.mirror #scOut,html.mirror .appv{display:none!important}html.embed #out,html.embed .appv,html.embed .upd{display:none!important}#myF{display:none}#myF iframe{width:100%;height:calc(100vh - 118px);border:0;display:block;background:var(--bg)}.anim-my #view{display:none}.anim-my #myF{display:block}.blindc{border-color:#a970ff}.blindc select{margin-top:6px}.bhid{font-size:1.4rem;opacity:.85}.tabs button.my{background:linear-gradient(90deg,#a970ff,#ff4fa3);color:#fff}html.blind #view .pv .pt,html.blind #view .pv img{filter:blur(10px);user-select:none}html.blind #view details.mlk{display:none}#tScr{margin:0 8px}
 .shr{display:flex;gap:4px;justify-content:center;margin-top:6px}.shr a,.shr button{font-size:.8rem;padding:4px 8px;border-radius:8px;border:1px solid var(--line);background:transparent;color:inherit;text-decoration:none}.srow2.qzr{align-items:flex-start}.srow2.qzr .tx{flex:1;min-width:0}.srow2.qzr .qzt{font-weight:700;white-space:normal;line-height:1.3}.srow2.qzr .ta{white-space:normal;color:var(--ok,#2ecc71)}.aq{margin-bottom:6px}.aqq{font-weight:800;font-size:1.08rem;line-height:1.35;margin:2px 0 8px}.aqc{display:grid;grid-template-columns:1fr 1fr;gap:6px}.aqc .btn{text-align:left;white-space:normal;min-height:48px;padding:8px 10px}.aqw{padding:10px 4px}
 .scr .qzq{font-size:3.6vw;font-weight:900;line-height:1.2;margin:2vh auto 2vh;max-width:90vw}.scr .qzc{display:grid;grid-template-columns:1fr 1fr;gap:1.5vw;max-width:86vw;margin:0 auto 2vh}.scr .qzc div{background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.25);border-radius:1.2vw;padding:1.4vh 1.5vw;font-size:2.4vw;font-weight:700;text-align:left}.scr .qzc b{color:var(--warn);margin-right:.6vw}.ahint{display:flex;flex-wrap:wrap;gap:4px 14px;padding:8px 10px;margin-bottom:6px;border-radius:10px;background:#2a1f00;border:2px dashed #ffd23f;color:#ffe9a0;font-size:1.15rem;letter-spacing:1px}.rdy{margin:10px 12px;border:3px solid var(--ok,#2ecc71)}.rdy.ok{border-style:dashed}.rdyb{width:100%;min-height:110px;font-size:1.9rem;font-weight:900;border-radius:20px;animation:jkpulse 1.4s infinite}
 .rdyA{margin:10px 0;border:2px solid var(--line)}.rdyA.all{border-color:#2ecc71;background:rgba(46,204,113,.12)}.rdyl{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
@@ -474,6 +474,7 @@ const S = {
   let s = null;
   if (q.get("t") && q.get("c")) s = { role: "team", teamId: Number(q.get("t")), code: q.get("c") };
   else if (q.get("r") === "screen") s = { role: "screen" };
+  if (q.get("embed") && s && s.role === "team") { S.embed = true; document.documentElement.classList.add("embed"); S.sess = s; history.replaceState(null, "", location.pathname); return; } // ✍️ page équipe intégrée dans le téléphone de l'animateur qui joue aussi
   if (q.get("mirror") && s && s.role === "screen") { S.mirror = true; document.documentElement.classList.add("mirror"); S.sess = s; history.replaceState(null, "", location.pathname); return; } // 📺 écran géant affiché dans le téléphone d'une équipe
   else if ((q.get("r") === "dj" || q.get("r") === "anim" || q.get("r") === "aide") && q.get("c")) s = { role: q.get("r"), code: q.get("c") };
   if (q.has("reset")) { ["bt_sess", "bt_combo", "bt_tab"].forEach(LS.del); S.sess = null; S.tab = "jeu"; }
@@ -578,7 +579,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-12-02-07h";
+const APP_V = "2026-12-02-08h";
 // 🔍 Pas de zoom involontaire (pincement à deux doigts, double toucher, champ de saisie) ; si l'écran est quand même zoomé, il revient à la normale
 (function () {
   // si l'écran est déjà zoomé, on laisse pincer pour pouvoir le rétrécir
@@ -592,7 +593,7 @@ const APP_V = "2026-12-02-07h";
   if (window.visualViewport) window.visualViewport.addEventListener("resize", () => { clearTimeout(unzoom.t); unzoom.t = setTimeout(unzoom, 800); });
 })(); // ⚠️ à changer à chaque publication (même valeur dans worker.js)
 function appVersionCheck(p) {
-  if (!p || !p.app || p.app === APP_V || S.appWarned || S.mirror) return;
+  if (!p || !p.app || p.app === APP_V || S.appWarned || S.mirror || S.embed) return;
   const r = S.sess && S.sess.role;
   if (new URLSearchParams(location.search).get("v") === p.app) return; // déjà rechargé pour cette version
   // ⛔ jamais de boucle : un seul rechargement automatique par version (et pas plus d'un toutes les 3 min)
@@ -787,6 +788,29 @@ function screenUrl() { return baseUrl() + (ESSAI ? "/ecran-essai" : "/ecran"); }
 // manche « Films / Séries » : une seule réponse (le nom de l'œuvre), qui vaut titre + artiste
 const oneM = (m) => !!m && (m.label2 || "Artiste") !== "Artiste" && !m.both;
 function teamUrl(t) { return baseUrl() + "/?t=" + t.id + "&c=" + encodeURIComponent(t.code) + ESSAI_Q; }
+/* 🙈 L'animateur joue aussi : son équipe, réponses cachées tant que la manche est en cours */
+function blindTeam() { const id = Number(LS.get("bt_blind", 0)) || 0; const T = (S.data && S.data.setup && S.data.setup.teams) || []; return id ? T.find((t) => t.id === id) || null : null; }
+function blindAct() { const t = blindTeam(), g = S.data && S.data.game; if (!t || !g || !S.sess || S.sess.role !== "anim") return false; return g.status === "running" && g.states[g.m] === "open"; }
+function blindHtml(compact) {
+  const T = (S.data && S.data.setup && S.data.setup.teams) || [], bt = blindTeam();
+  const sel = '<select id="blSel"><option value="0">Non, j\'anime seulement</option>' + T.map((t) => '<option value="' + t.id + '"' + (bt && bt.id === t.id ? " selected" : "") + ">Oui, avec l'équipe " + t.id + " – " + esc(t.name) + "</option>").join("") + "</select>";
+  if (compact) return '<div class="card blindc"><div class="row" style="justify-content:space-between;margin:0"><b>🙈 Je joue aussi</b>' + (bt ? '<button class="btn sm" id="blGo">✍️ Mes réponses</button>' : "") + "</div>" + sel + (bt ? '<p class="muted small" style="margin:6px 0 0">Titres et réponses cachés sur ce téléphone tant que la manche est en cours. Les réponses douteuses s\'affichent une fois la manche close.</p>' : "") + "</div>";
+  return '<div class="card blindc"><h3>🙈 Je joue aussi</h3><p class="muted small">Vous animez <b>et</b> vous jouez avec une équipe, sur ce même téléphone : les titres, les artistes et les réponses des autres sont cachés tant que la manche est en cours, et un onglet <b>✍️ Mes réponses</b> apparaît pour remplir la feuille de votre équipe. Une fois la manche close, vous voyez tout pour corriger.</p>' + sel +
+    (bt ? '<p class="small" style="margin:6px 0 0">💡 Pour ne pas tricher, préparez les manches avec ⚡ Partie rapide ou 🎲 Tirer au sort, sans les écouter. L\'onglet 🎵 Manches est masqué.</p>' : "") + "</div>";
+}
+function bindBlind(v) {
+  const s = $("#blSel", v); if (s) s.onchange = () => { const id = Number(s.value) || 0; LS.set("bt_blind", id); S.blindPeek = false; if (!id && S.tab === "mesrep") { S.tab = "jeu"; LS.set("bt_tab", "jeu"); } toast(id ? "🙈 Vous jouez avec l'équipe " + id + " : bonne chance !" : "Réponses de nouveau visibles"); renderAnim($("#app")); };
+  const g = $("#blGo", v); if (g) g.onclick = () => { const b = document.querySelector('.tabs button[data-tab="mesrep"]'); if (b) b.click(); };
+}
+function animTabs() { return blindTeam() ? TABS.slice(0, 1).concat([["mesrep", "✍️ Mes réponses"]], TABS.slice(1)) : TABS; }
+function myFrame() {
+  const f = $("#myF"), t = blindTeam(); if (!f) return;
+  const on = S.tab === "mesrep" && !!t;
+  document.body.classList.toggle("anim-my", on);
+  if (!t) { f.innerHTML = ""; f._k = ""; return; }
+  const k = t.id + ":" + t.code;
+  if (on && f._k !== k) { f._k = k; f.innerHTML = '<iframe title="Mes réponses" src="/?t=' + t.id + "&c=" + encodeURIComponent(t.code) + ESSAI_Q + '&embed=1" allow="autoplay"></iframe>'; }
+}
 // ---- PDF : fichier à imprimer / enregistrer / partager (marche aussi dans l'appli installée sur iPhone) ----
 function pdfCtx(st, djUrl) {
   const p = Object.assign({}, S.pub || {}, { name: st.name, scoring: st.scoring, extractSec: st.extractSec, answerSec: st.answerSec, teams: st.teams, manches: st.manches.map((m) => ({ title: m.title, mult: m.mult || 1, n: m.songs.length, label2: m.label2, both: !!m.both })) });
@@ -1400,7 +1424,7 @@ function pvCheckAll(manches, onChange, onReplace, lockedMsg) {
 // Le téléphone branché à la sono joue l'extrait dès que le chrono est lancé, par lui ou par l'animateur.
 const scrOn = () => !!(S.pub && S.pub.soundScreen); // 📺 le son sort de l'écran géant (HDMI)
 // 🔈 le son sort de ce téléphone d'équipe ? (jeu à distance)
-const teamSnd = () => { const p = S.pub, s = S.sess; if (!p || !s || s.role !== "team") return false; return p.sndMode === "all" || (p.sndMode === "remote" && (p.remoteIds || []).includes(s.teamId)); };
+const teamSnd = () => { const p = S.pub, s = S.sess; if (!p || !s || s.role !== "team" || S.embed) return false; return p.sndMode === "all" || (p.sndMode === "remote" && (p.remoteIds || []).includes(s.teamId)); };
 const scrSono = () => !!(S.sess && ((S.sess.role === "screen" && scrOn() && !S.mirror) || teamSnd()));
 const sonoOn = () => { const r = S.sess && S.sess.role; return !scrOn() && audioOn() && (r === "dj" || r === "anim") && LS.get("bt_sono", r === "dj" || (r === "anim" && LS.get("bt_combo", false))); };
 const scrUrl = (p, k) => "/api/scraudio?m=" + p.m + "&k=" + k + "&r=" + p.runId + (ESSAI ? "&essai=1" : "");
@@ -2477,6 +2501,7 @@ function livePanel() {
   const el = $("#livePanel"); if (!el || !S.data || !S.data.setup) return;
   const d = S.data, g = d.game, st = d.setup, man = st.manches[g.m];
   if (g.status !== "running" || !man) { el.innerHTML = '<p class="muted small">Les réponses apparaîtront ici pendant la partie.</p>'; return; }
+  if (blindAct()) { const t = blindTeam(), ans0 = (d.answers || {})[g.m] || {}; el.innerHTML = '<div class="lvh"><b>🙈 Réponses cachées</b> · Manche ' + (g.m + 1) + '</div><p class="small">Vous jouez avec l\'équipe ' + t.id + " – " + esc(t.name) + ". Les réponses s'afficheront dès que vous aurez clos la manche.</p><p class=\"small\">📥 Feuilles reçues : <b>" + Object.keys(ans0).length + " / " + st.teams.length + "</b></p>"; return; }
   const state = g.states[g.m], closed = state !== "open";
   const src = closed ? (d.results[g.m] || {}) : (d.live || {}), ans = (d.answers || {})[g.m] || {};
   const one = oneM(man), n = man.songs.length;
@@ -2527,7 +2552,8 @@ const isLocked = () => !!(S.data && S.data.game && S.data.game.status === "runni
 function renderAnim(app) {
   S.built = "anim"; S.lastSig = "";
   app.innerHTML = '<div class="top"><div class="tt"><b>' + (LS.get("bt_combo", false) ? "🎤🎧 Animateur + DJ" : "🎤 Animateur") + '</b><small id="aName"></small></div><div class="row" style="margin:0;flex-wrap:nowrap"><span id="saveChip" class="chip"></span><button class="btn ghost sm upd" title="Mettre à jour l\'appli">🔄</button><button class="btn ghost sm" id="aOut">🚪 Quitter</button></div></div>' +
-    '<nav class="tabs">' + TABS.map(([k, l]) => '<button data-tab="' + k + '" class="' + (S.tab === k ? "on" : "") + '">' + l + "</button>").join("") + '</nav><div class="wrap" id="view"><p class="muted pad center">Chargement…</p></div>';
+    '<nav class="tabs">' + animTabs().map(([k, l]) => '<button data-tab="' + k + '" class="' + (S.tab === k ? "on" : "") + (k === "mesrep" ? " my" : "") + '">' + l + "</button>").join("") + '</nav><div class="wrap" id="view"><p class="muted pad center">Chargement…</p></div><div id="myF"></div>';
+  if (S.tab === "mesrep" && !blindTeam()) S.tab = "jeu";
   $$(".tabs button", app).forEach((b) => (b.onclick = () => {
     S.tab = b.dataset.tab; LS.set("bt_tab", S.tab);
     $$(".tabs button", app).forEach((x) => x.classList.toggle("on", x === b));
@@ -2552,6 +2578,8 @@ function updAnim() {
     if (ch && S.tab === "equipes") { const ae = document.activeElement; if (!(ae && ae.classList.contains("tn"))) renderTab(); }
     if (ch && S.tab === "distrib") renderTab();
   }
+  document.documentElement.classList.toggle("blind", !!blindAct());
+  if (S.tab === "mesrep" && !blindTeam()) { renderAnim($("#app")); return; }
   if (S.tab === "jeu") livePanel();
   if (S.tab === "jeu" || S.tab === "scores") {
     const ae = document.activeElement;
@@ -2575,6 +2603,9 @@ function saveDraft(now) {
 }
 function renderTab() {
   const v = $("#view"); if (!v || !S.data || !S.draft) return;
+  document.documentElement.classList.toggle("blind", !!blindAct());
+  myFrame();
+  if (S.tab === "mesrep") return;
   const f = { jeu: tabJeu, equipes: tabEquipes, manches: tabManches, distrib: tabDistrib, scores: tabScores, reglages: tabReglages }[S.tab] || tabJeu;
   S.tick = null; v.oninput = null; v.onchange = null; v.onclick = null;
   if (S.tab !== "manches") { S.mSelMode = false; const sb = $("#mSelBar"); if (sb) sb.remove(); v.style.paddingBottom = ""; }
@@ -2589,6 +2620,12 @@ function renderTab() {
   }
   if (S.tab === "jeu" && S.pub && S.pub.teams.some((t) => t.ph)) { v.insertAdjacentHTML("beforeend", photoStrip()); bindPhotoStrip(v); }
   if (S.tab === "jeu" && S.pub) { v.insertAdjacentHTML("beforeend", sfxPanel("anim")); bindSfx(v); }
+  if (S.tab === "jeu" && G && G.status === "running") {
+    const bt = blindTeam();
+    if (bt) v.insertAdjacentHTML("afterbegin", '<div class="card blindc" style="padding:8px 12px"><div class="row" style="justify-content:space-between;margin:0;flex-wrap:nowrap"><span class="small">🙈 Vous jouez avec l\'équipe <b>' + bt.id + " – " + esc(bt.name) + '</b></span><button class="btn sm" id="blGo2">✍️ Mes réponses</button></div></div>');
+    v.insertAdjacentHTML("beforeend", blindHtml(true)); bindBlind(v);
+    if ($("#blGo2")) $("#blGo2").onclick = () => { const b = document.querySelector('.tabs button[data-tab="mesrep"]'); if (b) b.click(); };
+  }
 }
 const lockBanner = () => isLocked() ? '<div class="lock">🔒 Partie en cours : les manches sont verrouillées. Les équipes, elles, se gèrent sans rien remettre à zéro (onglet 👥 Équipes).</div>' : "";
 function lockInputs(v) { if (isLocked()) $$("input,select,textarea,button", v).forEach((e) => { if (!e.closest(".keep")) e.disabled = true; }); }
@@ -2660,6 +2697,7 @@ function tabJeu(v) {
       (p.podbg ? '<li class="warn">⚠️ 🎨 Décor du podium : <b>votre image</b> <img src="/api/podbg?v=' + p.podbg + (ESSAI ? "&essai=1" : "") + '" style="height:42px;border-radius:6px;vertical-align:middle;margin:0 4px"> c\'est bien elle qui doit s\'afficher ce soir ? <button class="btn alt sm" id="gPbg" style="margin-left:6px">🎨 Changer / retirer</button></li>'
         : '<li class="ok">✓ 🎨 Décor du podium : décor de scène de l\'appli <button class="btn ghost sm" id="gPbg" style="margin-left:6px">Mettre mon image</button></li>') +
       "</ul></div>" +
+      blindHtml(false) +
       '<div class="card stepc"><h3><span class="stn">2</span> Présenter</h3><p class="muted small">Facultatif, dans l\'ordre que vous voulez : l\'écran géant (ou les téléphones) suit chaque étape.</p><div class="steps">' +
       '<div><span class="n">👥</span><div class="b"><button class="btn big" id="gTeams"' + (okT ? "" : " disabled") + '>👥 Afficher les équipes</button><p class="muted small">Chacun trouve son nom et son équipe sur le grand écran.</p></div></div>' +
       '<div><span class="n">🔁</span><div class="b"><button class="btn big ghost" id="gChain"' + (okT ? "" : " disabled") + '>👥➜📲 Équipe par équipe : membres puis QR code</button><p class="muted small">Le plus rapide : l\'équipe 1 s\'affiche, ses membres vous rejoignent et choisissent un chef, il scanne le QR, puis ▶ équipe suivante.</p></div></div>' +
@@ -2670,6 +2708,7 @@ function tabJeu(v) {
       '<div class="card"><h3>Déroulé d\'une manche</h3><ol class="pl"><li>Le DJ lance l\'extrait et appuie sur son bouton vert : le chrono démarre chez tout le monde.</li><li>Les chefs d\'équipe tapent titre et artiste sur leur téléphone.</li><li>Au dernier morceau, vous clôturez la manche : l\'appli corrige seule.</li><li>Vous validez les réponses douteuses, puis vous publiez : les bonnes réponses s\'affichent sur l\'écran géant.</li><li>Le classement reste secret sur votre téléphone jusqu\'au podium final.</li></ol></div>';
     v.innerHTML = h;
     if ($("#gFake")) $("#gFake").onclick = fakeFill;
+    bindBlind(v);
     $("#gRules").onclick = () => goRules();
     $("#gChain").onclick = () => chainGo("teams", 0);
     $("#gQuick").onclick = () => quickWizard(v);
@@ -2706,8 +2745,9 @@ function tabJeu(v) {
   const stLab = { open: '<span class="chip ok">En cours</span>', closed: '<span class="chip warn">À corriger</span>', published: '<span class="chip">Publiée</span>' }[state] || "";
   h += '<div class="card"><div class="row" style="justify-content:space-between;margin:0"><b>Manche ' + (g.m + 1) + "/" + st.manches.length + " – " + esc(man.title) + (man.mult > 1 ? " (×" + man.mult + ")" : "") + "</b>" + stLab + "</div><div id=\"gArbF\"></div>";
   if (state === "open") {
-    h += '<div id="gReady"></div><div style="margin-top:10px" class="muted">Morceau ' + (g.k + 1) + " / " + man.songs.length + '</div><div class="song"><div class="st">' + esc(song.t) + '</div><div class="sa">' + esc(song.a) + '</div><div class="sh">▶ Passage : ' + esc(song.h || "Refrain") + '</div></div>' +
-      (LS.get("bt_combo", false) ? (audioOn() ? pvBox(song, "aPv") : "") + audioToggle("aAud") + (audioOn() ? sonoToggle("aSono") : "") + (audioOn() ? '<details><summary class="muted small">Autres sources (secours)</summary>' + musicLinks(song) + "</details>" : musicLinks(song)) : musicLinks(song)) +
+    const BL = blindAct(), QZ = isQzM(man);
+    h += '<div id="gReady"></div><div style="margin-top:10px" class="muted">Morceau ' + (g.k + 1) + " / " + man.songs.length + '</div><div class="song"><div class="st' + (BL && !QZ ? ' bhid' : '') + '">' + (BL && !QZ ? "🙈 Morceau caché" : esc(song.t)) + '</div><div class="sa">' + (BL ? (QZ ? "🙈 Réponse cachée" : "Vous jouez avec l'équipe " + blindTeam().id + " : à vous de trouver !") : esc(song.a)) + '</div><div class="sh">▶ Passage : ' + esc(song.h || "Refrain") + '</div></div>' +
+      (LS.get("bt_combo", false) ? (audioOn() ? pvBox(song, "aPv") : "") + audioToggle("aAud") + (audioOn() ? sonoToggle("aSono") : "") + (audioOn() ? '<details class="mlk"><summary class="muted small">Autres sources (secours)</summary>' + musicLinks(song) + "</details>" : musicLinks(song)) : musicLinks(song)) +
       '<div id="aTimer" class="timer"></div>' +
       '<div class="row"><button class="btn ghost" id="gPrev" title="Revenir au morceau précédent"' + (g.k === 0 ? " disabled" : "") + '>◀ Retour</button><button class="btn ok grow" id="gPlay">▶ ' + (LS.get("bt_combo", false) ? "Je lance l\'extrait" : "Lancer l\'extrait (sono du DJ)") + '</button><button class="btn alt" id="gNext"' + (g.k >= man.songs.length - 1 ? " disabled" : "") + ">▶▶</button></div>" +
       '<button class="btn ko pvstop" id="aStop" style="display:none;width:100%">⏹ Couper la musique</button>' +
@@ -3035,6 +3075,7 @@ function allAnswersHtml(d) {
   st.manches.forEach((man, m) => {
     const state = g.states[m]; if (!state || state === "pending") return;
     any = true;
+    if (blindAct() && m === g.m && state === "open") { h += '<div style="margin-top:12px"><b>Manche ' + (m + 1) + " – " + esc(man.title) + '</b><p class="muted small">🙈 Cachée tant qu\'elle est en cours (vous jouez aussi).</p></div>'; return; }
     const ans = ((d.answers || {})[m] || {})[t.id] || [], res = ((d.results || {})[m] || {})[t.id], one = oneM(man), mu = mults[m] || man.mult || 1;
     let pm = 0;
     const rows = man.songs.map((sg, i) => {
@@ -4057,6 +4098,11 @@ function editSong(i, j, v, isNew) {
   });
 }
 function tabManches(v) {
+  if (blindTeam() && !S.blindPeek) {
+    v.innerHTML = '<div class="card blindc center"><h3>🙈 Manches masquées</h3><p>Vous jouez avec l\'équipe ' + blindTeam().id + " – " + esc(blindTeam().name) + ' : la liste des morceaux et des réponses est cachée pour ne pas vous gâcher la partie.</p><button class="btn ghost" id="mPeek">👁️ Afficher quand même (je verrai les réponses)</button></div>' + blindHtml(true);
+    $("#mPeek").onclick = async () => { if (await confirmBox("Afficher les morceaux et les réponses ? Vous ne jouerez plus « à l'aveugle » pour cette partie.", "Afficher")) { S.blindPeek = true; renderTab(); } };
+    bindBlind(v); return;
+  }
   const keepY = pgY();
   resWarm();
   const M = S.draft.manches, st = S.draft;
