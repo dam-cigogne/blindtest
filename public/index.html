@@ -66,7 +66,7 @@ label.f{display:block;margin:10px 0 4px;color:var(--mu);font-size:.9rem}
 .song .st{font-size:1.45rem;font-weight:800}.song .sa{font-size:1.1rem;color:var(--pri2);font-weight:700}.song .sh{color:var(--mu);margin-top:4px}
 .links{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 .links a.pref{flex-basis:100%;background:var(--pri);border-color:var(--pri);color:#fff;font-size:17px}
-.pkc button.on{background:var(--pri);border-color:var(--pri);color:#fff;font-weight:700}.pkrow{display:flex;align-items:center;gap:10px;margin:4px 0}.pkrow span{flex:1}.pkrow b{min-width:2ch;text-align:center;font-size:1.15rem}.av{width:2.2em;height:2.2em;border-radius:50%;object-fit:cover;flex:none;display:inline-flex;align-items:center;justify-content:center;font-weight:900;color:#fff;vertical-align:middle;border:2px solid rgba(255,255,255,.7);box-sizing:border-box}
+.pkc button.on,.dzchips button.on{background:var(--pri);border-color:var(--pri);color:#fff;font-weight:700}.pkrow{display:flex;align-items:center;gap:10px;margin:4px 0}.pkrow span{flex:1}.pkrow b{min-width:2ch;text-align:center;font-size:1.15rem}.av{width:2.2em;height:2.2em;border-radius:50%;object-fit:cover;flex:none;display:inline-flex;align-items:center;justify-content:center;font-weight:900;color:#fff;vertical-align:middle;border:2px solid rgba(255,255,255,.7);box-sizing:border-box}
 .scr .rr .av{height:1.6em;width:1.6em;font-size:.9em}.scr .tl .av{width:3.2em;height:3.2em;margin-bottom:.3em}
 .phc{display:flex;align-items:center;gap:12px}.phc .av{width:84px;height:84px;font-size:32px}.tcard .hd .av{width:40px;height:40px;font-size:16px;cursor:pointer}
 .scr .tone .av.big1{width:1.3em;height:1.3em}
@@ -563,7 +563,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-12-02-03h";
+const APP_V = "2026-12-02-04h";
 // 🔍 Pas de zoom involontaire (pincement à deux doigts, double toucher, champ de saisie) ; si l'écran est quand même zoomé, il revient à la normale
 (function () {
   // si l'écran est déjà zoomé, on laisse pincer pour pouvoir le rétrécir
@@ -2576,6 +2576,7 @@ function tabJeu(v) {
     const nS = st.manches.reduce((a, m) => a + m.songs.length, 0);
     const okT = st.teams.length > 0, okM = st.manches.length > 0 && nS > 0;
     if (ESSAI) h += '<div class="card" style="border-color:#ff9f1a"><h3>🧪 Mode essai</h3><p class="small">Créez en un clic de faux invités, le tirage des équipes et des manches au hasard. Ensuite : imprimez les feuilles (onglet 📲 Distribuer), scannez un QR code avec un autre téléphone, testez la musique, lancez une partie.</p><button class="btn big" id="gFake" style="background:#ff9f1a;color:#2b1a00">🎲 Remplir avec des données fictives</button></div>';
+    h += '<div class="card qkc"><h3>⚡ Partie rapide</h3><p class="muted small">Pour jouer à la maison en 2 minutes : nombre de joueurs, prénoms (si vous voulez), type de manches, et c\'est parti avec les QR codes.</p><button class="btn big" id="gQuick">⚡ Créer une partie rapide</button></div>';
     h += '<div class="card"><h3>Avant de commencer</h3>' + durHtml(S.draft || st) + '<ul class="check">' +
       '<li class="' + (okT ? "ok" : "") + '">' + (okT ? "✓" : "✗") + " Équipes : " + st.teams.length + (okT ? "" : " (onglet Équipes)") + "</li>" +
       '<li class="' + (okM ? "ok" : "") + '">' + (okM ? "✓" : "✗") + " Manches : " + st.manches.length + " (" + nS + " morceaux)</li>" +
@@ -2603,6 +2604,7 @@ function tabJeu(v) {
     if ($("#gFake")) $("#gFake").onclick = fakeFill;
     $("#gRules").onclick = () => goRules();
     $("#gChain").onclick = () => chainGo("teams", 0);
+    $("#gQuick").onclick = () => quickWizard(v);
     $("#gQr").onclick = () => goQr(st.teams.length <= 12 ? "all" : "one", 0);
     $("#gTeams").onclick = async () => { S.teamsMode = true; await gameAct("showTeams", { show: true }); S.lastSig = ""; renderTab(); pgTo(0); };
     $("#gChk").onclick = () => runCheck(v);
@@ -4343,6 +4345,84 @@ async function mlibOpen(v) {
 }
 
 /* ---- Onglet Distribuer ---- */
+/* ⚡ Partie rapide : joueurs → manches → QR codes → c'est parti */
+function quickWizard(v) {
+  const Q = Object.assign({ solo: true, n: 4, nt: 2, names: "", nm: 6, k: 5, mode: "alt", lvl: 2, mus: [], qz: [] }, LS.get("bt_quick", {}));
+  const musT = LIB.themes.filter((t) => !t.quiz && !t.kids && !t.expert), qzT = LIB.themes.filter((t) => t.quiz);
+  const chips = (list, sel, key) => '<div class="dzchips">' + list.map((t) => '<button data-' + key + '="' + t.id + '"' + (sel.includes(t.id) ? ' class="on"' : "") + ">" + esc(t.title.replace("❓ Quiz – ", "")) + "</button>").join("") + "</div>";
+  const step1 = () => openModal('<h3>⚡ Partie rapide · 1/2 Les joueurs</h3>' +
+    '<div class="row"><label class="row" style="margin:0"><input type="radio" name="qS" value="1" style="width:auto"' + (Q.solo ? " checked" : "") + '> Chacun pour soi</label><label class="row" style="margin:0"><input type="radio" name="qS" value="0" style="width:auto"' + (Q.solo ? "" : " checked") + "> Par équipes</label></div>" +
+    '<label class="f">Nombre de joueurs</label><input id="qN" type="number" min="1" max="60" value="' + Q.n + '">' +
+    '<div id="qNTw"' + (Q.solo ? ' style="display:none"' : "") + '><label class="f">Nombre d\'équipes</label><input id="qNT" type="number" min="2" max="30" value="' + Q.nt + '"></div>' +
+    '<label class="f">Prénoms (facultatif, un par ligne)</label><textarea id="qNames" rows="4" placeholder="Damien\nSophie\nAdam…">' + esc(Q.names) + "</textarea>" +
+    '<p class="muted small">Sans prénoms : « Joueur 1, Joueur 2… ». Chacun pourra changer son nom sur son téléphone.</p>' +
+    '<div class="row end"><button class="btn ghost" id="qX">Annuler</button><button class="btn" id="qNext">Suivant ➜</button></div>', (b) => {
+    $$('[name="qS"]', b).forEach((r) => (r.onchange = () => { Q.solo = r.value === "1"; $("#qNTw", b).style.display = Q.solo ? "none" : ""; }));
+    $("#qX", b).onclick = closeModal;
+    $("#qNext", b).onclick = () => {
+      Q.names = $("#qNames", b).value.trim(); const L = Q.names.split(/\n+/).map((x) => x.trim()).filter(Boolean);
+      Q.n = Math.max(1, Math.min(60, Number($("#qN", b).value) || L.length || 1)); if (L.length > Q.n) Q.n = L.length;
+      Q.nt = Math.max(2, Math.min(30, Number($("#qNT", b) && $("#qNT", b).value) || 2));
+      if (!Q.solo && Q.nt > Q.n) return toast("Plus d'équipes que de joueurs !");
+      step2();
+    };
+  });
+  const step2 = () => openModal('<h3>⚡ Partie rapide · 2/2 Les manches</h3>' +
+    '<div class="row"><div style="flex:1"><label class="f">Manches</label><input id="qM" type="number" min="1" max="20" value="' + Q.nm + '"></div><div style="flex:1"><label class="f">Morceaux / questions par manche</label><input id="qK" type="number" min="1" max="15" value="' + Q.k + '"></div></div>' +
+    '<label class="f">Type de manches</label><select id="qMode"><option value="alt"' + (Q.mode === "alt" ? " selected" : "") + '>🔀 Une musique, une quiz, en alternance</option><option value="mus"' + (Q.mode === "mus" ? " selected" : "") + '>🎵 Musique seulement</option><option value="qz"' + (Q.mode === "qz" ? " selected" : "") + ">❓ Quiz seulement</option></select>" +
+    '<label class="f">Niveau</label><select id="qL">' + [[1, "🟢 Facile"], [2, "🟡 Normal"], [3, "🔴 Difficile"], [4, "💀 Hyper dur"]].map(([k, l]) => '<option value="' + k + '"' + (Q.lvl === k ? " selected" : "") + ">" + l + "</option>").join("") + "</select>" +
+    '<div id="qMusW"><p class="small" style="margin:10px 0 4px"><b>🎵 Styles de musique</b> <span class="muted">(aucun = au hasard)</span></p>' + chips(musT, Q.mus, "qm") + "</div>" +
+    '<div id="qQzW"><p class="small" style="margin:10px 0 4px"><b>❓ Thèmes de quiz</b> <span class="muted">(aucun = au hasard)</span></p>' + chips(qzT, Q.qz, "qq") + "</div>" +
+    '<div class="row end"><button class="btn ghost" id="qB">⬅ Retour</button><button class="btn ok" id="qGo">✓ Créer la partie</button></div>', (b) => {
+    const vis = () => { const md = $("#qMode", b).value; $("#qMusW", b).style.display = md === "qz" ? "none" : ""; $("#qQzW", b).style.display = md === "mus" ? "none" : ""; };
+    $("#qMode", b).onchange = vis; vis();
+    $$("[data-qm]", b).forEach((x) => (x.onclick = () => { const id = x.dataset.qm, i = Q.mus.indexOf(id); if (i >= 0) Q.mus.splice(i, 1); else Q.mus.push(id); x.classList.toggle("on"); }));
+    $$("[data-qq]", b).forEach((x) => (x.onclick = () => { const id = x.dataset.qq, i = Q.qz.indexOf(id); if (i >= 0) Q.qz.splice(i, 1); else Q.qz.push(id); x.classList.toggle("on"); }));
+    $("#qB", b).onclick = step1;
+    $("#qGo", b).onclick = async () => {
+      Q.nm = Math.max(1, Math.min(20, Number($("#qM", b).value) || 6)); Q.k = Math.max(1, Math.min(15, Number($("#qK", b).value) || 5));
+      Q.mode = $("#qMode", b).value; Q.lvl = Number($("#qL", b).value) || 2;
+      LS.set("bt_quick", Q);
+      if ((S.draft.teams.length || S.draft.manches.length) && !(await confirmBox("Remplacer les équipes et les manches actuelles par cette partie rapide ?", "Remplacer"))) return;
+      if (S.draft.teamsLocked) S.draft.teamsLocked = false;
+      await quickBuild(Q, musT, qzT); closeModal(); tabJeu(v); quickQr(v);
+    };
+  });
+  step1();
+}
+async function quickBuild(Q, musT, qzT) {
+  const L = Q.names.split(/\n+/).map((x) => x.trim()).filter(Boolean);
+  const players = Array.from({ length: Q.n }, (_, i) => L[i] || "Joueur " + (i + 1));
+  const codes = new Set(); const code = () => { let c; do { c = newCode(); } while (codes.has(c)); codes.add(c); return c; };
+  let teams;
+  if (Q.solo) teams = players.map((n, i) => ({ id: i + 1, name: n, code: code(), members: [n] }));
+  else { const sh = qzShuffle(players); teams = Array.from({ length: Q.nt }, (_, i) => ({ id: i + 1, name: "Équipe " + (i + 1), code: code(), members: [] })); sh.forEach((n, i) => teams[i % Q.nt].members.push(n)); }
+  const pool = (sel, all) => qzShuffle(sel.length ? all.filter((t) => sel.includes(t.id)) : all);
+  const pm = pool(Q.mus, musT), pq = pool(Q.qz, qzT), used = new Set(), man = [];
+  for (let i = 0; i < Q.nm; i++) {
+    const quiz = Q.mode === "qz" || (Q.mode === "alt" && i % 2 === 1);
+    const list = quiz ? pq : pm, th = list[Math.floor(i / (Q.mode === "alt" ? 2 : 1)) % list.length];
+    if (!th) continue;
+    const m = { title: th.title.replace("❓ Quiz – ", "❓ "), mult: 1, label2: th.label2 || "Artiste", theme: th.id, lvl: Q.lvl, songs: [] };
+    m.songs = await drawSongs(m, Q.k, used); m.songs.forEach((x) => used.add((x.t + "|" + x.a).toLowerCase()));
+    man.push(m);
+  }
+  S.draft.teams = teams; S.draft.manches = man;
+  saveDraft(true);
+  toast("⚡ Partie prête : " + plural(teams.length, Q.solo ? "joueur" : "équipe", Q.solo ? "joueurs" : "équipes") + ", " + plural(man.length, "manche", "manches"));
+}
+function quickQr(v) {
+  const st = S.draft;
+  openModal('<h3>📲 Chacun scanne son QR code</h3><p class="muted small">Ou envoyez le lien par SMS / WhatsApp. Touchez un QR code pour l\'agrandir.</p><div class="qrgrid">' +
+    st.teams.map((t, i) => '<div class="it" data-qq2="' + i + '"><div class="qrbox">' + qrSvg(teamUrl(t)) + "</div><b>" + esc(t.name) + "</b>" + (t.members.length > 1 || t.members[0] !== t.name ? '<br><span class="muted small">' + t.members.map(esc).join(", ") + "</span>" : "") + '<div class="shr"><a href="sms:?&body=' + encodeURIComponent(shareTxt(t)) + '" data-nob="1">📱 SMS</a><a href="https://wa.me/?text=' + encodeURIComponent(shareTxt(t)) + '" target="_blank" rel="noopener" data-nob="1">💬</a></div></div>').join("") + "</div>" +
+    '<div class="row end"><button class="btn ghost" id="qqScr">📺 QR sur l\'écran</button><button class="btn ghost" id="qqX">Fermer</button><button class="btn ok" id="qqGo">🚀 C\'est parti !</button></div>', (b) => {
+    $$("[data-nob]", b).forEach((e) => e.addEventListener("click", (ev) => ev.stopPropagation()));
+    $$("[data-qq2]", b).forEach((e) => (e.onclick = () => { const t = st.teams[Number(e.dataset.qq2)]; big(t.name, teamUrl(t), "Code : <b>" + esc(t.code) + "</b>"); }));
+    $("#qqX", b).onclick = closeModal;
+    $("#qqScr", b).onclick = () => { closeModal(); goQr(st.teams.length <= 12 ? "all" : "one", 0); };
+    $("#qqGo", b).onclick = async () => { closeModal(); await gameAct("start"); pgTo(0); };
+  });
+}
 // 🌍 Réglages du jeu à distance / sans écran géant
 function remoteCard(st) {
   const md = st.sndMode || "one", R = st.remoteIds || [];
