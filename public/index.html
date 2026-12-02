@@ -285,7 +285,8 @@ ol.pl{padding-left:22px;margin:6px 0}ol.pl li{margin:5px 0}ol.pl li.done{opacity
 .stc{background:var(--card);border:.2vw solid var(--line);border-radius:1.5vw;padding:1.4vw 1.6vw;animation:up .7s ease both}.stc:nth-child(2){animation-delay:.2s}.stc:nth-child(3){animation-delay:.4s}.stc:nth-child(4){animation-delay:.6s}.stc:nth-child(5){animation-delay:.8s}.stc:nth-child(6){animation-delay:1s}
 .sti{font-size:3.4vw}.stt{font-size:1.5vw;color:var(--mu);font-weight:700}.stv{font-size:2.3vw;font-weight:900;margin:.4vw 0}.sts{font-size:1.4vw;color:var(--mu)}
 #jkBan{position:fixed;left:50%;top:4vh;transform:translate(-50%,-30vh);z-index:90;background:linear-gradient(90deg,#ff9f1a,#ff4fa3);color:#fff;font-weight:900;font-size:3vw;padding:1.4vw 3vw;border-radius:1.5vw;box-shadow:0 1vw 3vw rgba(0,0,0,.6);transition:transform .5s cubic-bezier(.2,1.4,.4,1);white-space:nowrap}#jkBan.show{transform:translate(-50%,0)}
-.jkc{margin:10px 12px}.ahint{display:flex;flex-wrap:wrap;gap:4px 14px;padding:8px 10px;margin-bottom:6px;border-radius:10px;background:#2a1f00;border:2px dashed #ffd23f;color:#ffe9a0;font-size:1.15rem;letter-spacing:1px}.rdy{margin:10px 12px;border:3px solid var(--ok,#2ecc71)}.rdy.ok{border-style:dashed}.rdyb{width:100%;min-height:110px;font-size:1.9rem;font-weight:900;border-radius:20px;animation:jkpulse 1.4s infinite}
+.jkc{margin:10px 12px}.aq{margin-bottom:6px}.aqq{font-weight:800;font-size:1.08rem;line-height:1.35;margin:2px 0 8px}.aqc{display:grid;grid-template-columns:1fr 1fr;gap:6px}.aqc .btn{text-align:left;white-space:normal;min-height:48px;padding:8px 10px}.aqw{padding:10px 4px}
+.scr .qzq{font-size:3.6vw;font-weight:900;line-height:1.2;margin:2vh auto 2vh;max-width:90vw}.scr .qzc{display:grid;grid-template-columns:1fr 1fr;gap:1.5vw;max-width:86vw;margin:0 auto 2vh}.scr .qzc div{background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.25);border-radius:1.2vw;padding:1.4vh 1.5vw;font-size:2.4vw;font-weight:700;text-align:left}.scr .qzc b{color:var(--warn);margin-right:.6vw}.ahint{display:flex;flex-wrap:wrap;gap:4px 14px;padding:8px 10px;margin-bottom:6px;border-radius:10px;background:#2a1f00;border:2px dashed #ffd23f;color:#ffe9a0;font-size:1.15rem;letter-spacing:1px}.rdy{margin:10px 12px;border:3px solid var(--ok,#2ecc71)}.rdy.ok{border-style:dashed}.rdyb{width:100%;min-height:110px;font-size:1.9rem;font-weight:900;border-radius:20px;animation:jkpulse 1.4s infinite}
 .rdyA{margin:10px 0;border:2px solid var(--line)}.rdyA.all{border-color:#2ecc71;background:rgba(46,204,113,.12)}.rdyl{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 #tJk .jkbar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:rgba(20,16,48,.96);border-top:2px solid var(--line);padding:8px 10px calc(8px + env(safe-area-inset-bottom));display:flex;gap:8px;align-items:center;box-shadow:0 -6px 20px rgba(0,0,0,.4)}
 #tJk .jkbar .btn{flex:1;min-height:48px;font-size:1rem;padding:6px 8px}#tJk .jkbar .lbl{font-weight:800;font-size:.9rem;white-space:nowrap}
@@ -347,6 +348,7 @@ body.essai .top{padding-top:10px}
 <div id="sndBan" style="display:none;position:fixed;left:50%;bottom:3vh;transform:translateX(-50%);z-index:80;background:#ff9f1a;color:#2b1a00;font-weight:800;font-size:2vw;padding:1vw 2.5vw;border-radius:1vw;white-space:nowrap;box-shadow:0 .5vw 2vw rgba(0,0,0,.5)">🔊 Cliquez une fois sur l'écran pour activer le son</div>
 <div id="printRoot"></div>
 <script src="library.js"></script>
+<script src="quiz.js"></script>
 <script src="qrcode.js"></script>
 <script src="pdf.js"></script>
 <script src="xlsx.mini.min.js" defer></script>
@@ -558,7 +560,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-12-01-04h";
+const APP_V = "2026-12-02-01h";
 // 🔍 Pas de zoom involontaire (pincement à deux doigts, double toucher, champ de saisie) ; si l'écran est quand même zoomé, il revient à la normale
 (function () {
   // si l'écran est déjà zoomé, on laisse pincer pour pouvoir le rétrécir
@@ -908,6 +910,7 @@ function updTeam() {
         if (x !== ae && !(cur && S.dirty) && x.value !== val && (val || !cur)) x.value = val;
       });
       const lk = $(".alk", r); if (lk) lk.textContent = past && open ? "🔒" : "";
+      if (isQzM(man)) quizRow(r, i, p, cur);
     });
     if (!open) { clearTimeout(S.saveT); $("#tSave").textContent = "🔒 Réponses verrouillées"; }
   } else if (p.status === "setup" && p.teamNames) {
@@ -940,8 +943,9 @@ function buildForm(m, man, server, runId) {
   const one = !!man.one, inp = (c, ph, val) => '<input class="' + c + '" placeholder="' + esc(ph) + '" value="' + esc(val) + '" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="100">';
   $("#tForm").innerHTML = '<h2 style="margin:16px 12px 4px">Manche ' + (m + 1) + " – " + esc(man.title) + (man.mult > 1 ? ' <span class="chip warn">points ×' + man.mult + "</span>" : "") + "</h2>" +
     (man.both ? '<p class="small" style="margin:4px 12px"><b>🎬 Deux réponses : le titre de la chanson et le nom du ' + esc(man.label2.toLowerCase()) + '.</b> La saga compte : « Rocky » ou « Rocky 4 », c\'est pareil.</p>' : "") +
-    (one ? '<p class="small" style="margin:4px 12px"><b>🎬 Une seule réponse : le nom du ' + esc(man.label2.toLowerCase()) + '.</b> Pas besoin du titre de la chanson. La saga compte : « Rocky » ou « Rocky 4 », c\'est pareil.</p>' : "") +
-    '<p class="muted small" style="margin:0 12px">Écrivez pendant la musique et le silence qui suit. ⏱ Dès que le morceau suivant commence, la réponse est verrouillée 🔒 : quand la musique est passée, c\'est passé !</p>' +
+    (isQzM(man) ? '<p class="small" style="margin:4px 12px"><b>❓ Manche quiz :</b> la question s\'affiche ici et sur l\'écran. Touchez la bonne réponse (A, B, C, D), ou écrivez-la quand il n\'y a pas de choix.</p>' : "") +
+    (one && !isQzM(man) ? '<p class="small" style="margin:4px 12px"><b>🎬 Une seule réponse : le nom du ' + esc(man.label2.toLowerCase()) + '.</b> Pas besoin du titre de la chanson. La saga compte : « Rocky » ou « Rocky 4 », c\'est pareil.</p>' : "") +
+    (isQzM(man) ? '<p class="muted small" style="margin:0 12px">⏱ Répondez avant la fin du chrono : dès que la question suivante arrive, la réponse est verrouillée 🔒.</p>' : '') + (isQzM(man) ? "" : '<p class="muted small" style="margin:0 12px">Écrivez pendant la musique et le silence qui suit. ⏱ Dès que le morceau suivant commence, la réponse est verrouillée 🔒 : quand la musique est passée, c\'est passé !</p>') +
     vals.map((v, i) => '<div class="arow' + (one ? " one" : "") + '" data-i="' + i + '"><div class="anum">' + (i + 1) + '<span class="alk"></span></div><div class="ains">' +
       (one ? inp("ar", man.label2, v.a || v.t) : inp("ti", "Titre", v.t) + inp("ar", man.label2, v.a)) + "</div></div>").join("");
   $$("#tForm input").forEach((i) => { i.addEventListener("input", schedSave); i.addEventListener("blur", () => { if (S.dirty) { clearTimeout(S.saveT); saveAnswers(); } }); });
@@ -975,8 +979,9 @@ function tickTeam() {
     if (man.state !== "open") h = "<b>Manche " + (p.m + 1) + " terminée</b><span>" + (man.state === "closed" ? "⏳ Correction en cours…" : "Prochaine manche dans un instant") + "</span>";
     else {
       const f = phase(p);
-      const lab = f.ph === "play" ? "🎵 Écoutez ! " + f.left + " s" : f.ph === "write" ? "✍️ Écrivez ! " + f.left + " s" : f.ph === "done" ? "✍️ Notez votre réponse" : "⏸ Prochain extrait dans un instant";
-      h = "<b>Manche " + (p.m + 1) + "/" + p.manches.length + " · Morceau " + (p.k + 1) + "/" + man.n + "</b><span>" + lab + "</span>";
+      const qz = isQzM(man);
+      const lab = f.ph === "play" ? (qz ? "❓ Répondez ! " : "🎵 Écoutez ! ") + f.left + " s" : f.ph === "write" ? "✍️ Écrivez ! " + f.left + " s" : f.ph === "done" ? "✍️ Notez votre réponse" : "⏸ Prochain extrait dans un instant";
+      h = "<b>Manche " + (p.m + 1) + "/" + p.manches.length + (qz ? " · Question " : " · Morceau ") + (p.k + 1) + "/" + man.n + "</b><span>" + (qz && !f.ph.match(/play|write|done/) ? "⏸ Prochaine question dans un instant" : lab) + "</span>";
       cls += " " + f.ph;
     }
   }
@@ -1108,6 +1113,7 @@ function pvKey(s) { return s.pv ? s.pv.s + ":" + s.pv.id : "q:" + normT(s.t) + "
 function urlFresh(u) { const m = /exp=(\d{9,11})/.exec(u || ""); return !m || Number(m[1]) * 1000 > Date.now() + 120000; }
 function pvCached(s) { const c = PV.cache[pvKey(s)]; return c && c.exp > Date.now() && (!c.it || urlFresh(c.it.url)) ? c : null; }
 async function pvResolve(s) {
+  if (s && s.qz) return null;
   const c = pvCached(s); if (c) return c.it;
   const k = pvKey(s);
   if (PV.cache[k] && PV.cache[k].pending) return PV.cache[k].pending;
@@ -1228,6 +1234,7 @@ function pvUI() {
 }
 // Joue l'extrait du morceau en cours (appelé directement dans le clic, pour que le téléphone accepte le son)
 async function pvGo(s, sec, force, fx) {
+  if (s && s.qz) return; // ❓ question de quiz : pas de musique
   if (SFX.bgOn) bgSet(false);
   if (!audioOn() && !force) return;
   const off = Number(s.o) || 0; if (s.d && sec > 0 && fx !== "flash") sec = s.d;
@@ -1378,6 +1385,7 @@ function sonoSync() {
   }
   const songs = (S.data && (S.data.songs || (S.data.setup && S.data.setup.manches[p.m] && S.data.setup.manches[p.m].songs))) || [];
   const s = songs[p.k];
+  if (s && s.qz) { if (PV.playing && PV.byGame) pvStop(); return; } // ❓ quiz : rien à jouer
   const key = p.runId + ":" + p.m + ":" + p.k + ":" + (p.started ? p.phaseStart : 0);
   // coupure demandée à distance
   if (PV.cutSeen === undefined) PV.cutSeen = p.cutAt || 0;
@@ -1396,6 +1404,7 @@ function sonoSync() {
 // 📺 L'écran géant joue lui-même les extraits (le titre ne lui est jamais envoyé : le serveur fournit directement le son)
 function scrSync(p) {
   sfxSync(p);
+  if (p.status === "running" && isQzM(p.manches && p.manches[p.m])) { if (PV.playing) pvStop(); return; } // ❓ quiz : pas de son
   const pk = p.runId + ":" + p.m + ":" + p.k;
   if (p.status === "running" && PV.prepK !== pk) { PV.prepK = pk; const m = p.manches[p.m]; Promise.resolve(pvFetchBlob(scrUrl(p, p.k))).then(() => { if (m && p.k + 1 < m.n) pvFetchBlob(scrUrl(p, p.k + 1)); }); }
   const key = pk + ":" + (p.started ? p.phaseStart : 0);
@@ -1413,6 +1422,21 @@ function scrSync(p) {
   pvPlay({ url }, Math.max(curFx() === "flash" ? 1 : 2, p.extractSec - late), () => { delete PVB.map[url]; return Promise.resolve({ url }); }, o, curFx());
 }
 // 🃏 Jokers sur le téléphone de l'équipe
+/* ❓ Quiz : la question (et les choix) dans la ligne de réponse */
+function quizRow(r, i, p, cur) {
+  const q = (p.qz || [])[i], inp = $("input", r), box0 = $(".aq", r);
+  if (!inp) return;
+  if (!q) { if (box0) box0.remove(); inp.style.display = "none"; const w = $(".aqw", r); if (!w) { const d = document.createElement("div"); d.className = "aqw muted small"; d.textContent = "❓ Question à venir…"; $(".ains", r).appendChild(d); } return; }
+  const wt = $(".aqw", r); if (wt) wt.remove();
+  let box = box0;
+  if (!box) { box = document.createElement("div"); box.className = "aq"; $(".ains", r).insertBefore(box, $(".ains", r).firstChild); }
+  const key = JSON.stringify([q, cur, inp.value]);
+  if (box._k === key) return; box._k = key;
+  const same = (x, y) => String(x || "").trim().toLowerCase() === String(y || "").trim().toLowerCase();
+  box.innerHTML = '<div class="aqq">' + esc(q.q) + "</div>" + (q.ch ? '<div class="aqc">' + q.ch.map((c, j) => '<button class="btn ' + (same(inp.value, c) ? "warn" : "ghost") + '" data-ch="' + j + '"' + (cur ? "" : " disabled") + "><b>" + "ABCDEF"[j] + ".</b> " + esc(c) + "</button>").join("") + "</div>" : "");
+  inp.style.display = q.ch ? "none" : ""; if (!q.ch) inp.placeholder = "✍️ Votre réponse";
+  $$("[data-ch]", box).forEach((b) => (b.onclick = () => { inp.value = q.ch[Number(b.dataset.ch)]; S.dirty = true; box._k = ""; quizRow(r, i, p, cur); clearTimeout(S.saveT); saveAnswers(); if (navigator.vibrate) navigator.vibrate(15); }));
+}
 /* 💡 L'indice s'affiche directement dans la case du morceau en cours (pas besoin de remonter) */
 function hintInRow(d) {
   $$(".arow .ahint").forEach((x) => { const r = x.closest(".arow"); if (!d.hint || Number(r.dataset.i) !== d.hint.k) { x.remove(); $$("input", r).forEach((i) => { if (i.dataset.ph0) { i.placeholder = i.dataset.ph0; delete i.dataset.ph0; } }); } });
@@ -2209,7 +2233,7 @@ window.addEventListener("resize", () => { if (S.pub && S.pub.showRules && S.sess
 function renderScreen(app) {
   const p = S.pub;
   if (!p) { if (S.built !== "screen") { app.innerHTML = '<div class="pad center muted">Connexion…</div>'; S.built = "screen"; } return; }
-  const sig = JSON.stringify([p.rulesY, p.name, p.status, p.m, p.k, p.started, p.teams.map((t) => t.name), p.manches.map((m) => [m.state, m.title, m.mult, m.n]), p.ranking, p.rankAt, p.reveal, p.showRules, p.showTeams, p.showQr, p.teams.map((t) => t.joined && t.named), p.teams.map((t) => t.members.length), p.scoring, p.extractSec, p.answerSec, p.tbShow, p.finView, p.podStep, p.podbg, p.showPhoto, p.teams.map((t) => t.ph), p.stats, p.arbs]);
+  const sig = JSON.stringify([p.qz, p.rulesY, p.name, p.status, p.m, p.k, p.started, p.teams.map((t) => t.name), p.manches.map((m) => [m.state, m.title, m.mult, m.n]), p.ranking, p.rankAt, p.reveal, p.showRules, p.showTeams, p.showQr, p.teams.map((t) => t.joined && t.named), p.teams.map((t) => t.members.length), p.scoring, p.extractSec, p.answerSec, p.tbShow, p.finView, p.podStep, p.podbg, p.showPhoto, p.teams.map((t) => t.ph), p.stats, p.arbs]);
   if (S.podCtl && p.podLand && p.podLand === S.podCtl.step) { S.podCtl.ctl.land(); S.podCtl = null; }
   if (S.intro && p.landed && p.landed === S.intro.key) { S.intro.ctl.land(); S.intro = null; } // « Dans le classement ! » touché par l'animateur // « Sur le podium ! » touché par l'animateur
   if (S.built === "screen" && S.lastSig === sig) return;
@@ -2250,7 +2274,8 @@ function renderScreen(app) {
   } else {
     const man = p.manches[p.m];
     h += '<div class="big">Manche ' + (p.m + 1) + " – " + esc(man.title) + "</div>" + (man.mult > 1 ? '<div class="mid" style="color:var(--warn)">⭐ Points ×' + man.mult + " ⭐</div>" : "");
-    if (man.state === "open") h += '<div class="mid">Morceau ' + (p.k + 1) + " / " + man.n + '</div><div id="scPh" class="ph"></div><div class="bar"><i id="scBar" style="width:0"></i></div>';
+    if (man.state === "open" && isQzM(man)) { const q = (p.qz || [])[p.k]; h += '<div class="mid">❓ Question ' + (p.k + 1) + " / " + man.n + "</div>" + (q ? '<div class="qzq">' + esc(q.q) + "</div>" + (q.ch ? '<div class="qzc">' + q.ch.map((c, j) => "<div><b>" + "ABCDEF"[j] + ".</b>" + esc(c) + "</div>").join("") + "</div>" : '<div class="mid muted">✍️ Écrivez votre réponse</div>') : '<div class="mid muted">La question arrive…</div>') + '<div id="scPh" class="ph"></div><div class="bar"><i id="scBar" style="width:0"></i></div>'; }
+    else if (man.state === "open") h += '<div class="mid">Morceau ' + (p.k + 1) + " / " + man.n + '</div><div id="scPh" class="ph"></div><div class="bar"><i id="scBar" style="width:0"></i></div>';
     else if (man.state === "closed") h += '<div class="ph">⏳ Correction en cours…</div>';
     else h += '<div class="mid">Les bonnes réponses</div><ol class="reveal">' + man.reveal.map((s) => "<li><b>" + esc(s.t) + '</b> – <span class="muted">' + esc(s.a) + "</span></li>").join("") + "</ol>";
   }
@@ -2270,7 +2295,8 @@ function renderScreen(app) {
 function tickScreen() {
   const el = $("#scPh"); if (!el || !S.pub) return;
   const f = phase();
-  const h = f.ph === "play" ? "🎵 Écoutez !" : f.ph === "write" ? "✍️ Écrivez ! " + f.left : f.ph === "done" ? "✍️ Notez vos réponses" : "Préparez-vous…";
+  const qz = isQzM(S.pub.manches && S.pub.manches[S.pub.m]);
+  const h = f.ph === "play" ? (qz ? "❓ À vous ! " + f.left : "🎵 Écoutez !") : f.ph === "write" ? "✍️ Écrivez ! " + f.left : f.ph === "done" ? "✍️ Notez vos réponses" : "Préparez-vous…";
   if (el._h !== h) { el._h = h; el.textContent = h; el.className = "ph " + f.ph; }
   const bar = $("#scBar"); if (bar) bar.style.width = Math.round(f.frac * 100) + "%";
 }
@@ -2323,7 +2349,7 @@ function packMaker(v) {
     '<p class="small" style="margin:8px 0 2px"><b>🎚 Niveau</b></p><div class="dzchips pklv">' + LV.map((l, i) => '<button data-pklv="' + i + '"' + ((P.lvl || 0) === i ? ' class="on"' : "") + ">" + (l[0] ? l[0] + " " : "") + l[1] + "</button>").join("") + '</div><p class="small muted" id="pkLvD">' + LVDESC[P.lvl || 0] + "</p>" +
     '<label class="row small" style="margin:4px 0"><input type="checkbox" id="pkFin" style="width:auto"' + (P.fin ? " checked" : "") + '> Dernière manche = finale (points ×2)</label>' +
     '<p class="small" style="margin:8px 0 2px"><b>② Catégories</b> <button class="btn ghost sm" id="pkAll">Toutes</button> <button class="btn ghost sm" id="pkNone">Aucune</button></p>' +
-    '<div class="dzchips pkc">' + LIB.themes.map((t) => '<button data-pkc="' + t.id + '"' + (P.cats.includes(t.id) ? ' class="on"' : "") + ">" + esc(t.title) + "</button>").join("") + "</div>" +
+    '<div class="dzchips pkc">' + LIB.themes.filter((t) => !t.quiz).map((t) => '<button data-pkc="' + t.id + '"' + (P.cats.includes(t.id) ? ' class="on"' : "") + ">" + esc(t.title) + "</button>").join("") + "</div>" +
     '<p class="small" style="margin:8px 0 2px"><b>③ Votre pack</b> · ' + '<span id="pkDur"></span></p><div id="pkL"></div>' +
     '<div class="pkbar"><button class="btn ghost" id="pkX" title="Annuler">✕</button><button class="btn" id="pkRe">🎲 Relancer</button><button class="btn ok" id="pkOk">✓ Utiliser</button></div>', (box) => {
     const dur = () => { $("#pkDur", box).textContent = P.n * P.k + " morceaux"; };
@@ -2335,7 +2361,7 @@ function packMaker(v) {
     $$("[data-pklv]", box).forEach((b) => (b.onclick = () => { P.lvl = Number(b.dataset.pklv); $$("[data-pklv]", box).forEach((x) => x.classList.toggle("on", x === b)); $("#pkLvD", box).textContent = LVDESC[P.lvl]; draw(box); }));
     const syncCats = () => $$("[data-pkc]", box).forEach((b) => b.classList.toggle("on", P.cats.includes(b.dataset.pkc)));
     $$("[data-pkc]", box).forEach((b) => (b.onclick = () => { const id = b.dataset.pkc; P.cats = P.cats.includes(id) ? P.cats.filter((x) => x !== id) : P.cats.concat(id); syncCats(); draw(box); }));
-    $("#pkAll", box).onclick = () => { P.cats = LIB.themes.map((t) => t.id); syncCats(); draw(box); };
+    $("#pkAll", box).onclick = () => { P.cats = LIB.themes.filter((t) => !t.quiz).map((t) => t.id); syncCats(); draw(box); };
     $("#pkNone", box).onclick = () => { P.cats = []; syncCats(); draw(box); };
     $("#pkRe", box).onclick = () => draw(box);
     $("#pkX", box).onclick = closeModal;
@@ -2656,7 +2682,8 @@ function rulesHtml(p, screen) {
   const nS = M.reduce((a, m) => a + m.n, 0);
   const max = M.reduce((a, m) => a + m.n * both * (m.mult || 1), 0);
   const sameN = M.length && M.every((m) => m.n === M[0].n);
-  const film = M.map((m, i) => ({ m, i })).filter((x) => x.m.label2 && x.m.label2 !== "Artiste" && !x.m.both);
+  const film = M.map((m, i) => ({ m, i })).filter((x) => x.m.label2 && x.m.label2 !== "Artiste" && !x.m.both && !isQzM(x.m));
+  const quiz = M.map((m, i) => ({ m, i })).filter((x) => isQzM(x.m));
   const filmB = M.map((m, i) => ({ m, i })).filter((x) => x.m.label2 && x.m.label2 !== "Artiste" && x.m.both);
   const bonus = M.map((m, i) => ({ m, i })).filter((x) => x.m.mult > 1);
   const say = (t) => '<div class="say muted small">🎤 ' + t + "</div>";
@@ -2674,6 +2701,7 @@ function rulesHtml(p, screen) {
       "<br>👉 Une réponse trop vague (« Le Roi » pour « Le Roi Lion ») : " + (arbs.length > 1 ? "ce sont les arbitres qui tranchent" : "c'est " + ref + " qui tranche") + ".</li>";
   }
   if (arbs.length) h += "<li><b>🧑‍⚖️ " + (arbs.length > 1 ? arbs.length + " arbitres" : "Un arbitre") + "</b> : ce soir, " + (arbs.length > 1 ? arbs.slice(0, -1).map(esc).join(", ") + " et " + esc(arbs[arbs.length - 1]) + " vérifient" : esc(arbs[0]) + " vérifie") + " vos réponses. Leur décision est sans appel 😉</li>";
+  if (quiz.length) h += "<li><b>❓ Manche" + (quiz.length > 1 ? "s quiz " : " quiz ") + quiz.map((x) => x.i + 1).join(", ") + "</b> : pas de musique, une question s'affiche à l'écran et sur votre téléphone. Touchez la bonne réponse (A, B, C ou D), ou écrivez-la quand il n'y a pas de choix. Une bonne réponse rapporte " + pts(both) + ".</li>";
   if (filmB.length) h += "<li><b>🎬 Manche" + (filmB.length > 1 ? "s " : " ") + filmB.map((x) => (x.i + 1) + " – " + esc(x.m.title)).join(", ") + "</b> : deux réponses, <b>le titre de la chanson</b> (" + pts(sc.title) + ") et <b>le nom du " + esc(filmB[0].m.label2.toLowerCase()) + "</b> (" + pts(sc.artist) + "). La saga compte : « Rocky » ou « Rocky 4 », c'est pareil.</li>";
   h += "<li><b>✍️ Attention à l'orthographe !</b> L'appli pardonne une petite faute de frappe, mais une réponse mal écrite n'est pas forcément acceptée : <b>" + ref + (arbs.length > 1 ? " ne sont pas obligés" : " n'est pas obligé") + " d'accepter une mauvaise orthographe</b>. Soignez vos réponses !</li>";
   if (p.speed) h += "<li><b>⚡ Bonus de rapidité</b> : pour chaque morceau, l'équipe qui a trouvé le titre la première gagne <b>1 point de plus</b>. Tapez vite !</li>";
@@ -3673,6 +3701,10 @@ function freshHtml() {
 const LV = [["", "Normal"], ["🟢", "Facile"], ["🟡", "Moyen"], ["🔴", "Difficile"], ["💀", "Hyper dur"]];
 const LVDESC = ["morceaux au hasard, passage et durée habituels", "les plus grands tubes, extrait de 15 s sur le refrain", "tubes connus et moins connus, extrait habituel", "morceaux moins connus, extrait de 7 s pris n'importe où (pas forcément le refrain)", "morceaux pointus, extrait de 4 s pris au hasard dans le morceau"];
 // rang de chaque morceau dans son style : les premiers de la liste sont les plus connus
+// ❓ thèmes de quiz : des « manches » comme les autres, dont les morceaux sont des questions
+const isQzM = (m) => !!m && (m.label2 || "") === "Réponse";
+function qzShuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+(function () { (window.QUIZ || []).forEach((t) => LIB.themes.push({ id: t.id, title: t.title, label2: "Réponse", quiz: true, kids: !!t.kids, songs: t.qs.map(([q, a, w, al]) => ({ t: q, a: a, h: "", at: [], aa: al || [], qz: 1, d: 20, ch: w ? qzShuffle([a].concat(w)) : undefined })) })); })();
 (function () { LIB.themes.forEach((t) => { const n = t.songs.length; t.songs.forEach((x, i) => { const r = i / n; x.lv = t.expert ? 3 : r < 0.4 ? 1 : r < 0.75 ? 2 : 3; if (t.kids && x.lv > 2) x.lv = 2; }); }); })();
 function lvPool(songs, lvl) {
   if (!lvl || lvl === 2 || !songs.some((x) => x.lv)) return songs;
@@ -3681,6 +3713,7 @@ function lvPool(songs, lvl) {
 function lvApply(list, lvl) {
   return list.map((x) => {
     const y = Object.assign({}, x); delete y.lv;
+    if (y.qz) { y.o = 0; y.d = lvl === 1 ? 25 : lvl >= 3 ? 15 : 20; return y; } // ❓ quiz : temps pour répondre
     if (lvl === 1) { y.o = 0; y.d = 15; }
     else if (lvl === 3) { y.d = 7; y.o = 5 + Math.floor(Math.random() * 14); }
     else if (lvl === 4) { y.d = 4; y.o = 3 + Math.floor(Math.random() * 20); }
@@ -3856,7 +3889,32 @@ async function replaceSong(v, i, j) {
   refreshRow(v, i, j, true); toast("🎲 " + got[0].t + " – " + got[0].a);
 }
 // Fenêtre de modification d'un morceau
+function editQuiz(i, j, v, isNew) {
+  const m = S.draft.manches[i], s = m.songs[j], ro = isLocked() || !!S.draft.mLock, y0 = pgY();
+  const wr = (s.ch || []).filter((c) => c !== s.a);
+  openModal("<h3>" + (isNew ? "➕ Nouvelle question" : "✏️ Question " + (j + 1)) + " – Manche " + (i + 1) + "</h3>" + (ro ? '<div class="lock">🔒 Partie en cours : lecture seule.</div>' : "") +
+    '<label class="f">Question</label><textarea id="eqQ" rows="3" placeholder="Ex. : Quelle est la capitale de l\'Italie ?">' + esc(s.t || "") + "</textarea>" +
+    '<label class="f">Bonne réponse</label><input id="eqA" value="' + esc(s.a || "") + '" placeholder="Rome">' +
+    '<label class="f">Mauvaises réponses pour un QCM (séparées par ;)</label><input id="eqW" value="' + esc(wr.join("; ")) + '" placeholder="Milan; Naples; Turin   (vide = réponse à écrire)">' +
+    '<label class="f">Autres réponses acceptées, si réponse écrite (séparées par ;)</label><input id="eqAA" value="' + esc((s.aa || []).join("; ")) + '">' +
+    '<label class="f">Temps pour répondre (secondes)</label><input id="eqD" type="number" min="5" max="30" value="' + (s.d || 20) + '">' +
+    '<div class="row" style="justify-content:space-between;margin-top:14px">' + (ro ? "<span></span>" : '<button class="btn ko sm" id="eqDel">🗑 Supprimer</button>') + '<div class="row" style="margin:0"><button class="btn ghost" id="eqNo">' + (ro ? "Fermer" : "Annuler") + "</button>" + (ro ? "" : '<button class="btn" id="eqOk">Enregistrer</button>') + "</div></div>", (b) => {
+    const list = (x) => x.split(";").map((y) => y.trim()).filter(Boolean);
+    $("#eqNo", b).onclick = () => { closeModal(); if (isNew && !s.t) { m.songs.splice(j, 1); saveDraft(true); tabManches(v); } keepScroll(y0); };
+    if ($("#eqDel", b)) $("#eqDel", b).onclick = () => { closeModal(); m.songs.splice(j, 1); saveDraft(true); tabManches(v); keepScroll(y0); };
+    if ($("#eqOk", b)) $("#eqOk", b).onclick = () => {
+      const q = $("#eqQ", b).value.trim(), a = $("#eqA", b).value.trim(), w = list($("#eqW", b).value).filter((x) => x !== a).slice(0, 5);
+      if (!q || !a) return toast("Écrivez la question et la bonne réponse");
+      Object.assign(s, { t: q, a, h: "", at: [], aa: list($("#eqAA", b).value), qz: 1, d: Math.max(5, Math.min(30, Number($("#eqD", b).value) || 20)) });
+      if (w.length) s.ch = qzShuffle([a].concat(w)); else delete s.ch;
+      delete s.pv; delete s.o;
+      closeModal(); saveDraft(true); tabManches(v); keepScroll(y0); toast("✓ Question enregistrée");
+    };
+    if (isNew) setTimeout(() => $("#eqQ", b).focus(), 80);
+  });
+}
 function editSong(i, j, v, isNew) {
+  if (isQzM(S.draft.manches[i])) return editQuiz(i, j, v, isNew);
   const m = S.draft.manches[i], s = m.songs[j], ro = isLocked() || !!S.draft.mLock;
   const l2 = esc((m.label2 || "Artiste").toLowerCase());
   const y0 = pgY(); S.manY = y0;
@@ -3927,7 +3985,7 @@ function tabManches(v) {
       '<div class="row"><span class="muted small">🎚 Niveau :</span><select class="mlvl" style="flex:1">' + LV.map((l, k) => '<option value="' + k + '"' + ((m.lvl || 0) === k ? " selected" : "") + ">" + (l[0] ? l[0] + " " : "") + l[1] + "</option>").join("") + "</select></div>" +
       '<div class="row"><span class="muted small">🎛 Effet :</span><select class="mfx" style="flex:1">' + FX.map(([k, l]) => '<option value="' + k + '"' + ((m.fx || "") === k ? " selected" : "") + ">" + l + "</option>").join("") + "</select></div>" +
       '<div class="row"><span class="muted small">🎶 Ambiance correction :</span><select class="mamb" style="flex:1">' + tubeOpts(m.amb) + "</select></div>" +
-      '<div class="row"><span class="muted small">On devine :</span><select class="ml2" style="flex:1">' + [["Artiste", "le titre + l\'artiste"], ["Film ou dessin animé", "🎬 le film / dessin animé seulement"], ["Film ou dessin animé|both", "🎬 le titre + le film / dessin animé"], ["Jeu vidéo", "🎮 le jeu vidéo seulement"], ["Série ou émission", "📺 la série / l\'émission seulement"]].map(([k, l]) => '<option value="' + k + '"' + ((m.label2 || "Artiste") + (m.both ? "|both" : "") === k ? " selected" : "") + ">" + l + "</option>").join("") + "</select></div>" +
+      '<div class="row"><span class="muted small">On devine :</span><select class="ml2" style="flex:1">' + [["Artiste", "le titre + l\'artiste"], ["Film ou dessin animé", "🎬 le film / dessin animé seulement"], ["Film ou dessin animé|both", "🎬 le titre + le film / dessin animé"], ["Jeu vidéo", "🎮 le jeu vidéo seulement"], ["Série ou émission", "📺 la série / l\'émission seulement"], ["Réponse", "❓ quiz : des questions (les miennes ou un thème)"]].map(([k, l]) => '<option value="' + k + '"' + ((m.label2 || "Artiste") + (m.both ? "|both" : "") === k ? " selected" : "") + ">" + l + "</option>").join("") + "</select></div>" +
       (m.songs.length ? m.songs.map((s, j) => songCard(s, j, m)).join("") : '<p class="muted small" style="padding:8px 0">Aucun morceau : « 🎲 Tirer au sort » ou « + Morceau vide ».</p>') +
       '<div class="row"><button class="btn ghost sm" data-a="draw">🎲 Tirer au sort</button><button class="btn ghost sm" data-a="addlib">+ Morceau du style</button><button class="btn ghost sm" data-a="adds">+ Morceau vide</button></div></div>';
   });

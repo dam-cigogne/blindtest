@@ -154,6 +154,11 @@ export function judgeWork(typed, work, aliases) {
 // Jugement d'un morceau: ans = {t, a}, song = {t, a, at:[], aa:[]} ; one = manche à une seule réponse (film / série)
 export function judgeSong(ans, song, one) {
   const a = ans || {};
+  // ❓ quiz à choix : la réponse touchée doit être exactement la bonne
+  if (song && Array.isArray(song.ch) && song.ch.length) {
+    const typed = String(a.a || a.t || "").trim(), r = typed && norm(typed) === norm(song.a) ? "ok" : "ko";
+    return { t: r, a: r };
+  }
   // 🎬 « titre + film » : deux cases, la 2e jugée comme un nom de film (la saga compte)
   if (one === "both") return { t: judgeTitle(a.t || "", song.t, song.at), a: judgeWork(String(a.a || ""), song.a, song.aa) };
   if (one) {

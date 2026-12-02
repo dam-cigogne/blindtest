@@ -11,7 +11,7 @@ const json = (o, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-const APP_V = "2026-12-01-04h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
+const APP_V = "2026-12-02-01h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
 const defaultSetup = () => ({
   name: "Blind test",
   codes: { anim: null, dj: null },
@@ -215,7 +215,9 @@ function cleanManches(arr) {
     fx: ["rev", "fast", "flash"].includes(m.fx) ? m.fx : undefined, // 🎛 effet : à l'envers, accéléré, flash 1 s
     amb: m.amb && m.amb.t ? { t: clip(m.amb.t, 100), a: clip(m.amb.a, 100) } : null,
     songs: (Array.isArray(m.songs) ? m.songs : []).slice(0, 20).map((x) => ({
-      t: clip(x.t, 100), a: clip(x.a, 100), h: clip(x.h, 80), at: cleanList(x.at), aa: cleanList(x.aa), pv: cleanPv(x.pv),
+      t: clip(x.t, 200), a: clip(x.a, 100), h: clip(x.h, 80), at: cleanList(x.at), aa: cleanList(x.aa), pv: cleanPv(x.pv),
+      qz: x.qz ? 1 : undefined, // ❓ question de quiz (pas de musique)
+      ch: Array.isArray(x.ch) && x.ch.length >= 2 ? x.ch.slice(0, 6).map((c) => clip(c, 80)).filter(Boolean) : undefined, // choix du QCM
       o: Math.max(0, Math.min(28, Math.round(Number(x.o) || 0))) || undefined,
       d: x.d ? Math.max(3, Math.min(30, Math.round(Number(x.d)))) : undefined,
     })),
@@ -452,7 +454,9 @@ export class Soiree extends DurableObject {
       teamNames: setup.teamNames !== false,
       // 📺 le son (extraits, bruitages, ambiance) sort de l'écran géant (HDMI) au lieu du téléphone de la sono
       soundScreen: !!setup.soundScreen,
-      snd: (() => { const c = game.status === "running" && setup.manches[game.m] && setup.manches[game.m].songs[game.k]; return c ? { o: Number(c.o) || 0, d: Number(c.d) || 0 } : null; })(),
+      snd: (() => { const c = game.status === "running" && setup.manches[game.m] && setup.manches[game.m].songs[game.k]; return c && !c.qz ? { o: Number(c.o) || 0, d: Number(c.d) || 0 } : null; })(),
+      // ❓ manche quiz : les questions déjà posées (la question en cours dès que l'animateur la lance)
+      qz: (() => { const mm = game.status === "running" && setup.manches[game.m]; if (!mm || (mm.label2 || "") !== "Réponse") return null; const n = (game.states || [])[game.m] === "open" ? game.k + (game.started ? 1 : 0) : mm.songs.length; return mm.songs.slice(0, n).map((x) => ({ q: x.t, ch: x.ch || null })); })(),
       sfxSet: setup.sfxSet || {},
       podbg: this.podbg ? this.podbg.v : 0,
       service: setup.service || "",
@@ -513,7 +517,7 @@ export class Soiree extends DurableObject {
       const g = this.game, m = Number(url.searchParams.get("m")), k = Number(url.searchParams.get("k"));
       if (!this.setup.soundScreen || g.status !== "running" || m !== g.m || (k !== g.k && k !== g.k + 1)) return json({ error: "non" }, 404);
       const sg = this.setup.manches[m] && this.setup.manches[m].songs[k];
-      if (!sg) return json({ error: "non" }, 404);
+      if (!sg || sg.qz) return json({ error: "non" }, 404);
       return json({ t: sg.t, a: sg.a, pv: sg.pv || null });
     }
 
