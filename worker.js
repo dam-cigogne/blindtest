@@ -11,7 +11,7 @@ const json = (o, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-const APP_V = "2026-12-02-05h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
+const APP_V = "2026-12-02-06h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
 const defaultSetup = () => ({
   name: "Blind test",
   codes: { anim: null, dj: null },
@@ -455,7 +455,8 @@ export class Soiree extends DurableObject {
       // 📺 le son (extraits, bruitages, ambiance) sort de l'écran géant (HDMI) au lieu du téléphone de la sono
       soundScreen: !!setup.soundScreen,
       // 🌍 jeu à distance / sans écran géant
-      phScr: !!setup.phScr, // l'écran géant s'affiche aussi sur les téléphones des équipes
+      phScr: !!setup.phScr,
+      theme: setup.theme || "neon", // 🎨 couleurs de l'appli // l'écran géant s'affiche aussi sur les téléphones des équipes
       sndMode: setup.sndMode || "one", // one = un seul appareil · all = chaque téléphone d'équipe · remote = seulement les équipes à distance
       remoteIds: Array.isArray(setup.remoteIds) ? setup.remoteIds : [],
       snd: (() => { const c = game.status === "running" && setup.manches[game.m] && setup.manches[game.m].songs[game.k]; return c && !c.qz ? { o: Number(c.o) || 0, d: Number(c.d) || 0 } : null; })(),
@@ -777,6 +778,7 @@ export class Soiree extends DurableObject {
       if (typeof s.teamNames === "boolean") this.setup.teamNames = s.teamNames;
       if (typeof s.soundScreen === "boolean") this.setup.soundScreen = s.soundScreen;
       if (typeof s.phScr === "boolean") this.setup.phScr = s.phScr;
+      if (["neon", "classic", "noel"].includes(s.theme)) this.setup.theme = s.theme;
       if (["one", "all", "remote"].includes(s.sndMode)) this.setup.sndMode = s.sndMode;
       if (Array.isArray(s.remoteIds)) this.setup.remoteIds = s.remoteIds.map(Number).filter((x) => x > 0).slice(0, 60);
       if (typeof s.arbOff === "boolean") this.setup.arbOff = s.arbOff;

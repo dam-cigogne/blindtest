@@ -15,6 +15,20 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%8E%B5%3C/text%3E%3C/svg%3E">
 <style>
 :root{--bg:#140c29;--bg2:#1f1540;--card:#2a1d55;--line:#43347a;--tx:#f4f1ff;--mu:#b6acd9;--pri:#ff4fa3;--pri2:#ff7bbd;--alt:#5b8cff;--ok:#2ecc8f;--ko:#ff5a5a;--warn:#ffb238;--r:14px}
+html[data-theme=classic]{--bg:#0e1626;--bg2:#15223a;--card:#1b2b48;--line:#2f4670;--tx:#f2f6ff;--mu:#a9b8d6;--pri:#2f80ed;--pri2:#5aa0ff;--alt:#f2a93b}
+html[data-theme=noel]{--bg:#0b1d15;--bg2:#10291e;--card:#163526;--line:#2a5a42;--tx:#f6fff9;--mu:#b5d6c4;--pri:#d93a3a;--pri2:#ff6b6b;--alt:#2fb36d;--warn:#ffd23f}
+.card{box-shadow:0 6px 20px rgba(0,0,0,.22);background-image:linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,0))}
+.card h3{margin:0 0 8px;letter-spacing:.2px}
+.btn{box-shadow:0 3px 10px rgba(0,0,0,.2);transition:transform .08s,filter .15s}.btn:active{transform:scale(.97)}.btn:hover{filter:brightness(1.07)}
+.stepc h3{display:flex;align-items:center;gap:10px;font-size:1.2rem}.stn{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:var(--pri);color:#fff;font-weight:900;font-size:1rem}
+.stepc.go{border-color:var(--ok)}.stepc.go .stn{background:var(--ok)}
+.prep{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}.prep span{padding:6px 10px;border-radius:10px;background:var(--bg2);font-weight:700;font-size:.92rem}.prep .ok{color:var(--ok)}.prep .ko{color:var(--ko)}
+details.chkd summary{cursor:pointer;list-style:none;padding:4px 0}details.chkd summary::-webkit-details-marker{display:none}
+.rnav{position:sticky;top:calc(var(--toph,60px) + 52px);z-index:3;display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0 8px;padding:6px 0;background:var(--bg)}.rnav button{padding:10px 6px;border-radius:12px;border:2px solid var(--line);background:var(--bg2);color:var(--tx);font-weight:800;font-size:.95rem}.rnav button.on{background:var(--pri);border-color:var(--pri);color:#fff}
+@media(min-width:700px){.rnav{grid-template-columns:repeat(4,1fr)}}
+.stag li{opacity:0;animation:stagIn .6s ease-out forwards}@keyframes stagIn{from{opacity:0;transform:translateY(18px) scale(.97)}to{opacity:1;transform:none}}
+.spop{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;pointer-events:none}.spop div{font-size:7vw;font-weight:900;color:#fff;text-shadow:0 .5vw 3vw rgba(0,0,0,.6);animation:popIn 1.5s ease-out forwards}@keyframes popIn{0%{opacity:0;transform:scale(.4)}20%{opacity:1;transform:scale(1.1)}35%{transform:scale(1)}75%{opacity:1}100%{opacity:0;transform:scale(1.15)}}
+.thm{display:flex;gap:8px;flex-wrap:wrap}.thm button{flex:1;min-width:110px;padding:12px;border-radius:12px;border:2px solid var(--line);background:var(--bg2);color:var(--tx);font-weight:800}.thm button.on{border-color:var(--pri);background:var(--pri);color:#fff}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{touch-action:manipulation}input,select,textarea{font-size:16px!important}button,.btn,label,input,select{touch-action:manipulation}
 html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
@@ -36,7 +50,7 @@ input:disabled,select:disabled,textarea:disabled{opacity:.6}
 label.f{display:block;margin:10px 0 4px;color:var(--mu);font-size:.9rem}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin:12px 0}
 .wrap{max-width:820px;margin:0 auto;padding:0 12px 40px}
-.top{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;padding-top:max(10px,env(safe-area-inset-top));background:rgb(20,12,41);border-bottom:1px solid var(--line)}
+.top{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;padding-top:max(10px,env(safe-area-inset-top));background:var(--bg);border-bottom:1px solid var(--line)}
 .top .tt{display:flex;flex-direction:column;min-width:0}.top .tt small{color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chip{display:inline-block;padding:3px 9px;border-radius:99px;background:var(--bg2);border:1px solid var(--line);font-size:.8rem;color:var(--mu);white-space:nowrap}
 .chip.ok{color:var(--ok);border-color:var(--ok)}.chip.ko{color:var(--ko);border-color:var(--ko)}.chip.warn{color:var(--warn);border-color:var(--warn)}
@@ -467,6 +481,7 @@ const S = {
   if (q.toString()) history.replaceState(null, "", location.pathname);
 })();
 
+function applyTheme(t) { t = t || "neon"; if (document.documentElement.dataset.theme !== t) document.documentElement.dataset.theme = t; }
 function toast(msg, ms) {
   const t = $("#toast"); t.textContent = msg; t.classList.add("show");
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), ms || 2600);
@@ -563,7 +578,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-12-02-05h";
+const APP_V = "2026-12-02-06h";
 // 🔍 Pas de zoom involontaire (pincement à deux doigts, double toucher, champ de saisie) ; si l'écran est quand même zoomé, il revient à la normale
 (function () {
   // si l'écran est déjà zoomé, on laisse pincer pour pouvoir le rétrécir
@@ -829,6 +844,7 @@ function onData() {
   sonoSync();
   scrSoundBanner();
   jkBanner();
+  applyTheme(S.pub && S.pub.theme);
   if (r === "anim") { animReady(); arbFeed(); }
   appVersionCheck(S.pub);
 }
@@ -2251,6 +2267,15 @@ function teamsScreenHtml(p) {
     p.teams.map((t) => '<div><h4>' + t.id + ". " + esc(t.name) + "</h4><ul>" + t.members.map((m) => "<li>" + esc(m) + "</li>").join("") + "</ul></div>").join("") + "</div>";
 }
 /* 📜 Règles sur l'écran géant : tout tient à l'écran (2 colonnes + texte ajusté) ; sinon l'animateur fait défiler depuis son téléphone */
+// 🎬 petite animation à chaque extrait / question lancé(e) sur l'écran géant
+function scrPop(p) {
+  if (p.status !== "running" || !p.started) return;
+  const ck = p.runId + ":" + p.m + ":" + p.k + ":" + p.phaseStart, first = S.popK === undefined;
+  if (S.popK === ck) return; S.popK = ck; if (first) return;
+  const man = p.manches[p.m] || {}, d = document.createElement("div"); d.className = "spop";
+  d.innerHTML = "<div>" + (isQzM(man) ? "❓ Question " : "🎵 Morceau ") + (p.k + 1) + "</div>";
+  document.body.appendChild(d); setTimeout(() => d.remove(), 1600);
+}
 function fitScrRules(y) {
   const el = $(".scr .rules"); if (!el) return;
   el.style.fontSize = ""; el.style.columnCount = ""; el.style.height = ""; el.style.transform = "";
@@ -2311,10 +2336,11 @@ function renderScreen(app) {
     if (man.state === "open" && isQzM(man)) { const q = (p.qz || [])[p.k]; h += '<div class="mid">❓ Question ' + (p.k + 1) + " / " + man.n + "</div>" + (q ? '<div class="qzq">' + esc(q.q) + "</div>" + (q.ch ? '<div class="qzc">' + q.ch.map((c, j) => "<div><b>" + "ABCDEF"[j] + ".</b>" + esc(c) + "</div>").join("") + "</div>" : '<div class="mid muted">✍️ Écrivez votre réponse</div>') : '<div class="mid muted">La question arrive…</div>') + '<div id="scPh" class="ph"></div><div class="bar"><i id="scBar" style="width:0"></i></div>'; }
     else if (man.state === "open") h += '<div class="mid">Morceau ' + (p.k + 1) + " / " + man.n + '</div><div id="scPh" class="ph"></div><div class="bar"><i id="scBar" style="width:0"></i></div>';
     else if (man.state === "closed") h += '<div class="ph">⏳ Correction en cours…</div>';
-    else h += '<div class="mid">Les bonnes réponses</div><ol class="reveal">' + man.reveal.map((s) => "<li><b>" + esc(s.t) + '</b> – <span class="muted">' + esc(s.a) + "</span></li>").join("") + "</ol>";
+    else h += '<div class="mid">Les bonnes réponses</div><ol class="reveal stag">' + man.reveal.map((s, i) => '<li style="animation-delay:' + (0.4 + i * 0.7).toFixed(1) + 's"><b>' + esc(s.t) + '</b> – <span class="muted">' + esc(s.a) + "</span></li>").join("") + "</ol>";
   }
   h += '</div><button id="scOut" class="btn ghost sm" style="position:fixed;bottom:8px;right:8px;opacity:.5">🚪 Quitter</button>';
   app.innerHTML = h;
+  scrPop(p);
   if (p.showTeams && p.status !== "finished") fitTeams();
   fitTl();
   if (p.showRules && p.status !== "finished") { fitScrRules(p.rulesY || 0); setTimeout(() => fitScrRules(p.rulesY || 0), 400); }
@@ -2586,8 +2612,12 @@ function tabJeu(v) {
     const nS = st.manches.reduce((a, m) => a + m.songs.length, 0);
     const okT = st.teams.length > 0, okM = st.manches.length > 0 && nS > 0;
     if (ESSAI) h += '<div class="card" style="border-color:#ff9f1a"><h3>🧪 Mode essai</h3><p class="small">Créez en un clic de faux invités, le tirage des équipes et des manches au hasard. Ensuite : imprimez les feuilles (onglet 📲 Distribuer), scannez un QR code avec un autre téléphone, testez la musique, lancez une partie.</p><button class="btn big" id="gFake" style="background:#ff9f1a;color:#2b1a00">🎲 Remplir avec des données fictives</button></div>';
-    h += '<div class="card qkc"><h3>⚡ Partie rapide</h3><p class="muted small">Pour jouer à la maison en 2 minutes : nombre de joueurs, prénoms (si vous voulez), type de manches, et c\'est parti avec les QR codes.</p><button class="btn big" id="gQuick">⚡ Créer une partie rapide</button></div>';
-    h += '<div class="card"><h3>Avant de commencer</h3>' + durHtml(S.draft || st) + '<ul class="check">' +
+    const ready = okT && okM;
+    h += '<div class="card stepc"><h3><span class="stn">1</span> Préparer</h3>' +
+      '<div class="prep"><span class="' + (okT ? "ok" : "ko") + '">' + (okT ? "✓" : "✗") + " 👥 " + plural(st.teams.length, "équipe", "équipes") + '</span><span class="' + (okM ? "ok" : "ko") + '">' + (okM ? "✓" : "✗") + " 🎵 " + plural(st.manches.length, "manche", "manches") + " · " + nS + " morceaux / questions</span></div>" +
+      '<button class="btn ' + (ready ? "ghost" : "big") + '" id="gQuick" style="width:100%">⚡ ' + (ready ? "Refaire une partie rapide" : "Partie rapide : joueurs, manches, QR codes en 2 min") + "</button>" +
+      '<p class="muted small center" style="margin:8px 0 4px">ou à la main :</p><div class="row"><button class="btn ghost sm" data-goto="equipes">👥 Équipes</button><button class="btn ghost sm" data-goto="manches">🎵 Manches</button><button class="btn ghost sm" data-goto="reglages">⚙️ Réglages</button></div></div>';
+    h += '<div class="card" id="gCheckC"><h3>✅ Vérifications</h3>' + durHtml(S.draft || st) + '<ul class="check">' +
       '<li class="' + (okT ? "ok" : "") + '">' + (okT ? "✓" : "✗") + " Équipes : " + st.teams.length + (okT ? "" : " (onglet Équipes)") + "</li>" +
       '<li class="' + (okM ? "ok" : "") + '">' + (okM ? "✓" : "✗") + " Manches : " + st.manches.length + " (" + nS + " morceaux)</li>" +
       '<li class="ok">' + (st.soundScreen ? "📺 Son : sort de l'écran géant (tous les téléphones = télécommandes)" : "📻 Son : sort du téléphone coché « Les sons sortent de CE téléphone »") + "</li>" +
@@ -2602,12 +2632,12 @@ function tabJeu(v) {
       (p.podbg ? '<li class="warn">⚠️ 🎨 Décor du podium : <b>votre image</b> <img src="/api/podbg?v=' + p.podbg + (ESSAI ? "&essai=1" : "") + '" style="height:42px;border-radius:6px;vertical-align:middle;margin:0 4px"> c\'est bien elle qui doit s\'afficher ce soir ? <button class="btn alt sm" id="gPbg" style="margin-left:6px">🎨 Changer / retirer</button></li>'
         : '<li class="ok">✓ 🎨 Décor du podium : décor de scène de l\'appli <button class="btn ghost sm" id="gPbg" style="margin-left:6px">Mettre mon image</button></li>') +
       "</ul></div>" +
-      '<div class="card"><h3>🎬 Lancer la soirée</h3><p class="muted small">Tout se pilote d\'ici : l\'écran géant suit chaque étape.</p><div class="steps">' +
-      '<div><span class="n">1</span><div class="b"><button class="btn big" id="gTeams"' + (okT ? "" : " disabled") + '>👥 Afficher les équipes</button><p class="muted small">Chacun trouve son nom et son équipe sur le grand écran.</p></div></div>' +
-      '<div><span class="n">⚡</span><div class="b"><button class="btn big ghost" id="gChain"' + (okT ? "" : " disabled") + '>👥➜📲 Équipe par équipe : membres puis QR code</button><p class="muted small">Le plus rapide : l\'équipe 1 s\'affiche, ses membres vous rejoignent et choisissent un chef, il scanne le QR, puis ▶ équipe suivante.</p></div></div>' +
-      '<div><span class="n">+</span><div class="b"><button class="btn big ghost" id="gQr"' + (okT ? "" : " disabled") + '>📲 QR codes à l\'écran</button><p class="muted small">Facultatif : chaque équipe (ou chaque joueur) scanne son QR code directement sur le grand écran, sans feuille.</p></div></div>' +
-      '<div><span class="n">2</span><div class="b"><button class="btn big alt" id="gRules">📜 Présenter les règles</button><p class="muted small">Le texte à lire au micro, affiché aussi sur l\'écran.</p></div></div>' +
-      '<div><span class="n">3</span><div class="b"><button class="btn big ok" id="gStart"' + (okT && okM ? "" : " disabled") + '>🚀 C\'est parti !</button><p class="muted small">L\'écran passe en direct : chrono, réponses, podium.</p></div></div></div>' +
+      '<div class="card stepc"><h3><span class="stn">2</span> Présenter</h3><p class="muted small">Facultatif, dans l\'ordre que vous voulez : l\'écran géant (ou les téléphones) suit chaque étape.</p><div class="steps">' +
+      '<div><span class="n">👥</span><div class="b"><button class="btn big" id="gTeams"' + (okT ? "" : " disabled") + '>👥 Afficher les équipes</button><p class="muted small">Chacun trouve son nom et son équipe sur le grand écran.</p></div></div>' +
+      '<div><span class="n">🔁</span><div class="b"><button class="btn big ghost" id="gChain"' + (okT ? "" : " disabled") + '>👥➜📲 Équipe par équipe : membres puis QR code</button><p class="muted small">Le plus rapide : l\'équipe 1 s\'affiche, ses membres vous rejoignent et choisissent un chef, il scanne le QR, puis ▶ équipe suivante.</p></div></div>' +
+      '<div><span class="n">📲</span><div class="b"><button class="btn big ghost" id="gQr"' + (okT ? "" : " disabled") + '>📲 QR codes à l\'écran</button><p class="muted small">Facultatif : chaque équipe (ou chaque joueur) scanne son QR code directement sur le grand écran, sans feuille.</p></div></div>' +
+      '<div><span class="n">📜</span><div class="b"><button class="btn big alt" id="gRules">📜 Présenter les règles</button><p class="muted small">Le texte à lire au micro, affiché aussi sur l\'écran.</p></div></div>' +
+      '</div></div><div class="card stepc go"><h3><span class="stn">3</span> Jouer</h3><div class="steps"><div><span class="n">🚀</span><div class="b"><button class="btn big ok" id="gStart"' + (okT && okM ? "" : " disabled") + '>🚀 C\'est parti !</button><p class="muted small">L\'écran passe en direct : chrono, réponses, podium.</p></div></div></div>' +
       '<p class="muted small">Pour une répétition : démarrez, utilisez « 🧪 Réponses d\'essai » dans chaque manche, puis remettez la partie à zéro dans Réglages.</p></div>' +
       '<div class="card"><h3>Déroulé d\'une manche</h3><ol class="pl"><li>Le DJ lance l\'extrait et appuie sur son bouton vert : le chrono démarre chez tout le monde.</li><li>Les chefs d\'équipe tapent titre et artiste sur leur téléphone.</li><li>Au dernier morceau, vous clôturez la manche : l\'appli corrige seule.</li><li>Vous validez les réponses douteuses, puis vous publiez : les bonnes réponses s\'affichent sur l\'écran géant.</li><li>Le classement reste secret sur votre téléphone jusqu\'au podium final.</li></ol></div>';
     v.innerHTML = h;
@@ -2615,6 +2645,8 @@ function tabJeu(v) {
     $("#gRules").onclick = () => goRules();
     $("#gChain").onclick = () => chainGo("teams", 0);
     $("#gQuick").onclick = () => quickWizard(v);
+    $$("[data-goto]", v).forEach((b) => (b.onclick = () => { const t = document.querySelector('.tabs button[data-tab="' + b.dataset.goto + '"]'); if (t) t.click(); }));
+    foldCheck(v);
     $("#gQr").onclick = () => goQr(st.teams.length <= 12 ? "all" : "one", 0);
     $("#gTeams").onclick = async () => { S.teamsMode = true; await gameAct("showTeams", { show: true }); S.lastSig = ""; renderTab(); pgTo(0); };
     $("#gChk").onclick = () => runCheck(v);
@@ -4355,6 +4387,16 @@ async function mlibOpen(v) {
 }
 
 /* ---- Onglet Distribuer ---- */
+/* ✅ Vérifications repliées en un résumé (dépliées s'il manque quelque chose d'important) */
+function foldCheck(v) {
+  const c = $("#gCheckC", v); if (!c) return;
+  const ul = $("ul.check", c), li = ul ? $$("li", ul) : [], ok = li.filter((x) => x.classList.contains("ok")).length, bad = li.filter((x) => /^\s*✗/.test(x.textContent)).length;
+  const det = document.createElement("details"); det.className = "chkd"; if (bad && S.chkOpen !== false) det.open = !!S.chkOpen;
+  det.innerHTML = "<summary><b>" + (bad ? "⚠️ " + plural(bad, "point à régler", "points à régler") : "✓ Tout est prêt") + '</b> <span class="muted small">(' + ok + " / " + li.length + " · touchez pour " + (det.open ? "replier" : "voir le détail") + ")</span></summary>";
+  [...c.children].filter((x) => x.tagName !== "H3").forEach((x) => det.appendChild(x));
+  c.appendChild(det);
+  det.addEventListener("toggle", () => { S.chkOpen = det.open; });
+}
 /* ⚡ Partie rapide : joueurs → manches → QR codes → c'est parti */
 function quickWizard(v) {
   const Q = Object.assign({ solo: true, n: 4, nt: 2, names: "", nm: 6, k: 5, mode: "alt", lvl: 2, mus: [], qz: [] }, LS.get("bt_quick", {}));
@@ -4532,6 +4574,8 @@ function tabReglages(v) {
     '<div class="row"><span class="grow">Code DJ : <b>' + (st.codes.dj ? esc(st.codes.dj) : '<span style="color:var(--ko)">non défini</span>') + '</b></span><button class="btn ghost sm" id="rCD">' + (st.codes.dj ? "Changer" : "Définir") + "</button></div>" +
     "</div>" + arbCard(st) +
     '<div class="card keep" id="sndCard"><h3>🔈 Son</h3><label class="row"><input type="checkbox" id="rSS" style="width:auto"' + (st.soundScreen ? " checked" : "") + '><span style="flex:1">📺 <b>Le son sort de l\'écran géant</b> (extraits, bruitages, ambiance) : par le câble HDMI du dongle TV ou de l\'ordinateur, vers le vidéoprojecteur ou la télé.</span></label><p class="muted small">Plus besoin de brancher un téléphone à la sono : tous les téléphones deviennent des télécommandes. Sinon, le son sort du téléphone coché « 📻 Les sons sortent de CE téléphone ». Sur un ordinateur ou le navigateur du vidéoprojecteur, cliquez une fois sur l\'écran géant pour autoriser le son (l\'appli TV n\'en a pas besoin).</p></div>' +
+    '<div class="card keep"><h3>🎨 Apparence</h3><p class="muted small">Les couleurs de l\'appli, pour tous les téléphones et l\'écran géant.</p><div class="thm">' +
+      [["neon", "🌃 Néon soirée"], ["classic", "✨ Classique"], ["noel", "🎄 Noël"]].map(([k, l]) => '<button data-thm="' + k + '"' + ((st.theme || "neon") === k ? ' class="on"' : "") + ">" + l + "</button>").join("") + "</div></div>" +
     remoteCard(st) +
     '<div class="card keep"><h3>🎲 Options de jeu</h3><label class="row"><input type="checkbox" id="rSpd" style="width:auto"' + (st.speed ? " checked" : "") + '><span style="flex:1">⚡ <b>Bonus de rapidité</b> : +1 point à l\'équipe qui trouve le titre en premier (pour chaque morceau)</span></label><label class="row"><input type="checkbox" id="rJk" style="width:auto"' + (st.jokers ? " checked" : "") + '><span style="flex:1">🃏 <b>Jokers</b> : chaque équipe a un joker ×2 (sur une manche, à jouer pendant son 1er morceau) et un indice (premières lettres), une seule fois chacun</span></label><p class="muted small">Pris en compte au lancement de la partie, et expliqués dans les règles.</p></div>' +
     '<div class="card keep"><h3>Noms d\'équipe</h3><label class="row"><input type="checkbox" id="rTN" style="width:auto"' + (st.teamNames !== false ? " checked" : "") + '> Les chefs d\'équipe choisissent leur nom sur leur téléphone (avant le début de la partie)</label><p class="muted small">Sinon, les noms tirés au sort (modifiables dans Équipes) sont gardés.</p></div>' +
@@ -4559,6 +4603,7 @@ function tabReglages(v) {
   $("#rSpd").onchange = (e) => { st.speed = e.target.checked; partialSave({ speed: st.speed }); };
   $("#rJk").onchange = (e) => { st.jokers = e.target.checked; partialSave({ jokers: st.jokers }); };
   bindRemote(st, v, partialSave);
+  $$("[data-thm]", v).forEach((b) => (b.onclick = () => { st.theme = b.dataset.thm; applyTheme(st.theme); partialSave({ theme: st.theme }); $$("[data-thm]", v).forEach((x) => x.classList.toggle("on", x === b)); }));
   $("#rSS").onchange = (e) => { st.soundScreen = e.target.checked; partialSave({ soundScreen: st.soundScreen }); toast(st.soundScreen ? "📺 Le son sortira de l'écran géant" : "📻 Le son sortira du téléphone de la sono"); };
   const setCode = async (kind) => {
     const c = await ask(kind === "anim" ? "Nouveau code animateur" : kind === "aide" ? "Code de l'assistant" : "Code du DJ", { numeric: true, type: "tel", help: "3 à 12 caractères (4 chiffres conseillés). Notez-le bien !" });
@@ -4609,6 +4654,31 @@ function tabReglages(v) {
   hofCard(v);
   sfxCard(v);
   podbgCard(v);
+  rSections(v);
+}
+/* ⚙️ Réglages rangés en sous-onglets */
+const RSEC = [["partie", "🎮 Partie"], ["son", "🔈 Son & écrans"], ["acces", "🔐 Accès"], ["histo", "🗂 Historique"]];
+function rSecOf(t) {
+  t = t.toLowerCase();
+  if (/palmar|parties enregistr|déjà joués|réutiliser/.test(t)) return "histo";
+  if (/codes d|arbitre/.test(t)) return "acces";
+  if (/son\b|bruitage|distance|décor|adresse de l|dongle|apparence/.test(t)) return "son";
+  return "partie";
+}
+function rSections(v) {
+  if (!S.rTab) S.rTab = "partie";
+  const cards = $$(":scope > .card", v);
+  cards.forEach((c) => { const h = $("h3", c); c.dataset.sec = rSecOf(h ? h.textContent : ""); });
+  // ordre logique dans chaque sous-onglet
+  const ORD = [/la soirée/i, /barème/i, /options de jeu/i, /noms d/i, /^🔈 son/i, /apparence/i, /distance/i, /adresse de l/i, /dongle/i, /décor/i, /bruitage/i, /codes d/i, /arbitre/i, /parties enregistr/i, /palmar/i, /déjà joués/i, /réutiliser/i];
+  const rk = (c) => { const t = ($("h3", c) || {}).textContent || ""; const i = ORD.findIndex((r) => r.test(t)); return i < 0 ? 99 : i; };
+  cards.slice().sort((x, y) => rk(x) - rk(y)).forEach((c) => v.appendChild(c));
+  const nav = document.createElement("div"); nav.className = "rnav";
+  nav.innerHTML = RSEC.map(([k, l]) => '<button data-rs="' + k + '"' + (S.rTab === k ? ' class="on"' : "") + ">" + l + "</button>").join("");
+  const first = v.firstElementChild; v.insertBefore(nav, first && first.tagName === "P" ? first.nextSibling : first);
+  const show = () => { cards.forEach((c) => (c.style.display = c.dataset.sec === S.rTab ? "" : "none")); $$("[data-rs]", nav).forEach((b) => b.classList.toggle("on", b.dataset.rs === S.rTab)); };
+  $$("[data-rs]", nav).forEach((b) => (b.onclick = () => { S.rTab = b.dataset.rs; show(); window.scrollTo(0, 0); }));
+  show();
 }
 // ✂️ Recadrer l'image du podium : glisser pour déplacer, − / + pour zoomer, ou « image entière » (bandes floutées sur les côtés)
 function podbgCrop(img) {
