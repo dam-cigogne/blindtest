@@ -11,7 +11,7 @@ const json = (o, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-const APP_V = "2026-12-02-11h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
+const APP_V = "2026-12-03-08h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
 const defaultSetup = () => ({
   name: "Blind test",
   codes: { anim: null, dj: null },
@@ -1140,6 +1140,23 @@ export class Soiree extends DurableObject {
       });
       await this.save("answers");
       return json({ ok: true });
+    }
+
+    // ⏪ Récupérer une partie effacée : retour du serveur à une heure passée (30 jours max, réversible)
+    if (path === "/restore" && method === "POST") {
+      if (who !== "anim") return json({ error: "non autorisé" }, 401);
+      const st = this.ctx.storage;
+      if (!st.getBookmarkForTime || !st.onNextSessionRestoreBookmark) return json({ error: "récupération indisponible sur ce serveur" }, 400);
+      let bm = typeof body.bm === "string" ? body.bm : null;
+      const ts = Number(body.ts) || 0;
+      if (!bm) {
+        if (!ts || ts > Date.now() || ts < Date.now() - 30 * 864e5 + 60000) return json({ error: "heure invalide (30 derniers jours seulement)" }, 400);
+        try { bm = await st.getBookmarkForTime(ts); } catch (e) { return json({ error: "impossible de trouver cette heure : " + e.message }, 400); }
+      }
+      let undo = null;
+      try { undo = await st.onNextSessionRestoreBookmark(bm); } catch (e) { return json({ error: "récupération refusée : " + e.message }, 400); }
+      setTimeout(() => { try { this.ctx.abort("restauration"); } catch (e) {} }, 300); // redémarre l'objet : la restauration se fait au réveil
+      return json({ ok: true, undo });
     }
 
     if (path === "/played/reset" && method === "POST") {
