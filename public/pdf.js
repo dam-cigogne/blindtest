@@ -42,6 +42,23 @@
       this.c.push("q " + this.circ(x, y, r) + "W n " + n2(dw) + " 0 0 " + n2(dh) + " " + n2(x - dw / 2) + " " + n2(this.H - y - dh / 2) + " cm /" + name + " Do Q");
       return true;
     }
+    // Photo JPEG entière (sans recadrage) centrée dans la boîte x,y,w,h, coins arrondis ; renvoie la zone occupée
+    img(x, y, w, h, dataUrl, r) {
+      const bin = atob(String(dataUrl).split(",")[1] || ""); let iw = 0, ih = 0;
+      for (let i = 2; i < bin.length - 9;) {
+        if (bin.charCodeAt(i) !== 0xff) { i++; continue; }
+        const m = bin.charCodeAt(i + 1), len = (bin.charCodeAt(i + 2) << 8) | bin.charCodeAt(i + 3);
+        if (m >= 0xc0 && m <= 0xc3) { ih = (bin.charCodeAt(i + 5) << 8) | bin.charCodeAt(i + 6); iw = (bin.charCodeAt(i + 7) << 8) | bin.charCodeAt(i + 8); break; }
+        i += 2 + len;
+      }
+      if (!iw || !ih) return null;
+      this.imgs.push({ bin, w: iw, h: ih }); const name = "Im" + this.imgs.length;
+      const sc = Math.min(w / iw, h / ih), dw = iw * sc, dh = ih * sc, X = x + (w - dw) / 2, Yt = y + (h - dh) / 2, Y = this.H - Yt - dh;
+      const k = (r = Math.min(r || 0, dw / 2, dh / 2)) * 0.5523;
+      const clip = r ? n2(X + r) + " " + n2(Y) + " m " + n2(X + dw - r) + " " + n2(Y) + " l " + n2(X + dw - r + k) + " " + n2(Y) + " " + n2(X + dw) + " " + n2(Y + r - k) + " " + n2(X + dw) + " " + n2(Y + r) + " c " + n2(X + dw) + " " + n2(Y + dh - r) + " l " + n2(X + dw) + " " + n2(Y + dh - r + k) + " " + n2(X + dw - r + k) + " " + n2(Y + dh) + " " + n2(X + dw - r) + " " + n2(Y + dh) + " c " + n2(X + r) + " " + n2(Y + dh) + " l " + n2(X + r - k) + " " + n2(Y + dh) + " " + n2(X) + " " + n2(Y + dh - r + k) + " " + n2(X) + " " + n2(Y + dh - r) + " c " + n2(X) + " " + n2(Y + r) + " l " + n2(X) + " " + n2(Y + r - k) + " " + n2(X + r - k) + " " + n2(Y) + " " + n2(X + r) + " " + n2(Y) + " c h W n " : "";
+      this.c.push("q " + clip + n2(dw) + " 0 0 " + n2(dh) + " " + n2(X) + " " + n2(Y) + " cm /" + name + " Do Q");
+      return { x: X, y: Yt, w: dw, h: dh };
+    }
     page() { this.c = []; this.pages.push(this.c); this.y = this.M; return this; }
     tw(s, size, bold) { const t = enc(s), w = bold ? WB : WR; let n = 0; for (let i = 0; i < t.length; i++) { const k = t.charCodeAt(i) - 32; n += w[k] != null ? w[k] : 500; } return (n * size) / 1000; }
     text(x, y, s, size, o) {
@@ -288,7 +305,67 @@
     d.fit(cx, H - 38, ctx.foot || "Bravo à toutes les équipes et merci à tous !", 12, W - 100, { bold: true, align: "center", color: [0.86, 0.22, 0.5] });
   }
 
-  const DOCS = { poster, teams: teamSheets, list: teamList, dj: djSheet, ans: answerSheets, blank: blankSheet, key: keySheet, score: scoreSheet, rules: rulesSheet };
+  /* 📸 Souvenir de la soirée : classement complet + toutes les photos d'équipe (A4) */
+  function souvenir(d, ctx) {
+    const W = d.W, H = d.H, M = 40, cx = W / 2, NAVY = [0.1, 0.07, 0.24], GOLD = [0.85, 0.65, 0.13], MED = [[0.85, 0.65, 0.13], [0.62, 0.64, 0.72], [0.8, 0.5, 0.25]];
+    const R = ctx.ranking || [], rk = (n) => (n === 1 ? "1er" : n + "e");
+    const foot = () => { d.line(M, H - 30, W - M, H - 30, { color: [0.85, 0.85, 0.88], lw: 0.5 }); d.text(M, H - 18, (ctx.title || "Blind test") + (ctx.date ? " · " + ctx.date : ""), 8.5, { color: GREY }); d.text(W - M, H - 18, "Page " + d.pages.length, 8.5, { color: GREY, align: "right" }); };
+    // --- page 1 : en-tête + podium
+    d.page(); d.rect(0, 0, W, 128, { fill: NAVY });
+    let sd = 11; const rnd = () => ((sd = (sd * 9301 + 49297) % 233280) / 233280), CC = [[1, 0.36, 0.66], [0.36, 0.55, 1], [1, 0.81, 0.29], [0.18, 0.8, 0.56], [0.69, 0.42, 1]];
+    for (let i = 0; i < 46; i++) { const x = rnd() * W, y = 8 + rnd() * 112; if (x > 90 && x < W - 90 && y > 30 && y < 112) continue; d.rect(x, y, 5 + rnd() * 6, 3 + rnd() * 3, { fill: CC[i % 5], r: 1 }); }
+    d.fit(cx, 52, "SOUVENIR DE LA SOIRÉE", 13, W - 200, { bold: true, align: "center", color: [1, 0.81, 0.29] });
+    d.fit(cx, 86, ctx.title || "Blind test", 30, W - 200, { bold: true, align: "center", color: [1, 1, 1], min: 18 });
+    if (ctx.date) d.fit(cx, 110, ctx.date, 12, W - 200, { align: "center", color: [0.8, 0.8, 0.9] });
+    let y = 150;
+    const top = R.slice(0, 3);
+    if (top.length) {
+      d.text(cx, y + 10, "LE PODIUM", 11, { bold: true, align: "center", color: GREY }); y += 22;
+      const order = top.length === 3 ? [1, 0, 2] : top.map((_, i) => i), slot = (W - 2 * M) / 3;
+      order.forEach((i, pos) => {
+        const t = top[i], big = i === 0, r = big ? 62 : 46, x0 = top.length === 3 ? M + slot * pos + slot / 2 : M + slot * (i + (3 - top.length) / 2) + slot / 2, yy = y + (big ? 70 : 88);
+        d.disc(x0, yy, r + 6, { fill: MED[i] });
+        if (!(t.photo && d.photo(x0, yy, r, t.photo))) { d.disc(x0, yy, r, { fill: NAVY }); d.text(x0, yy + r * 0.35, String(t.rank), r, { bold: true, align: "center", color: [1, 1, 1] }); }
+        d.disc(x0 + r * 0.72, yy - r * 0.72, big ? 20 : 16, { fill: MED[i], stroke: [1, 1, 1], lw: 2 }); d.text(x0 + r * 0.72, yy - r * 0.72 + (big ? 6 : 5), rk(t.rank), big ? 14 : 11, { bold: true, align: "center", color: [1, 1, 1] });
+        d.fit(x0, yy + r + 26, t.name, big ? 17 : 14, slot - 12, { bold: true, align: "center", color: NAVY, min: 9 });
+        d.text(x0, yy + r + 42, pts(t.total), 11, { bold: true, align: "center", color: big ? GOLD : GREY });
+      });
+      y += 210;
+    }
+    // --- classement complet
+    const tableHead = () => { d.text(M, y, "CLASSEMENT FINAL", 12, { bold: true, color: PINK }); y += 12; d.rect(M, y, W - 2 * M, 20, { fill: NAVY, r: 4 }); d.text(M + 12, y + 14, "#", 9.5, { bold: true, color: [1, 1, 1] }); d.text(M + 76, y + 14, "Équipe et joueurs", 9.5, { bold: true, color: [1, 1, 1] }); d.text(W - M - 12, y + 14, "Points", 9.5, { bold: true, color: [1, 1, 1], align: "right" }); y += 24; };
+    tableHead();
+    R.forEach((t, i) => {
+      const rh = 40;
+      if (y + rh > H - 44) { foot(); d.page(); y = M + 10; tableHead(); }
+      if (i % 2 === 0) d.rect(M, y, W - 2 * M, rh, { fill: i < 3 ? BAND : LIGHT, r: 4 });
+      d.text(M + 12, y + 25, String(t.rank), 13, { bold: true, color: i < 3 ? MED[i] : INK });
+      if (t.photo && d.photo(M + 52, y + rh / 2, 15, t.photo)) {} else d.disc(M + 52, y + rh / 2, 15, { fill: [0.85, 0.85, 0.9] });
+      d.fit(M + 76, y + 17, t.name, 12, W - 2 * M - 160, { bold: true, color: INK });
+      d.fit(M + 76, y + 31, (t.members || []).join(", "), 8.5, W - 2 * M - 160, { color: GREY, min: 6 });
+      d.text(W - M - 12, y + 25, String(t.total), 13, { bold: true, align: "right", color: INK });
+      y += rh + 2;
+    });
+    foot();
+    // --- les photos, 2 par page
+    const P = R.filter((t) => t.photo);
+    for (let i = 0; i < P.length; i += 2) {
+      d.page(); d.fit(cx, 34, (ctx.title || "Blind test") + " · les équipes en photo", 11, W - 2 * M, { bold: true, align: "center", color: GREY });
+      [P[i], P[i + 1]].forEach((t, j) => {
+        if (!t) return;
+        const by = 50 + j * 382, bh = 300;
+        const z = d.img(M, by, W - 2 * M, bh, t.photo, 10) || { y: by, h: bh };
+        let ty = z.y + z.h + 22;
+        d.text(M, ty, rk(t.rank), 15, { bold: true, color: t.rank <= 3 ? MED[t.rank - 1] : PINK });
+        d.fit(M + 42, ty, t.name, 15, W - 2 * M - 130, { bold: true, color: NAVY });
+        d.text(W - M, ty, pts(t.total), 13, { bold: true, align: "right", color: INK });
+        if (t.members && t.members.length) d.para(M, ty + 16, t.members.join("  ·  "), 9.5, W - 2 * M, { color: GREY });
+      });
+      foot();
+    }
+  }
+
+  const DOCS = { souvenir, poster, teams: teamSheets, list: teamList, dj: djSheet, ans: answerSheets, blank: blankSheet, key: keySheet, score: scoreSheet, rules: rulesSheet };
   window.BTPDF = {
     // kinds : liste de documents dans l'ordre ; renvoie les octets du PDF
     make(kinds, ctx) { const d = new Doc(); kinds.forEach((k) => DOCS[k] && DOCS[k](d, ctx)); return { bytes: d.bytes(), pages: d.pages.length }; },
