@@ -365,7 +365,45 @@
     });
   }
 
-  const DOCS = { souvenir, poster, teams: teamSheets, list: teamList, dj: djSheet, ans: answerSheets, blank: blankSheet, key: keySheet, score: scoreSheet, rules: rulesSheet };
+  /* 🖼️ Toutes les photos d'équipe sur UNE seule page A4, avec nom, rang et points */
+  function mosaic(d, ctx) {
+    const M = 26, gap = 10, cap = 30, NAVY = [0.1, 0.07, 0.24], MED = [[0.85, 0.65, 0.13], [0.62, 0.64, 0.72], [0.8, 0.5, 0.25]];
+    const P = (ctx.ranking || []).filter((t) => t.photo), n = P.length;
+    // meilleure grille (et orientation) pour des photos les plus grandes possible (photos ≈ 4:3)
+    let best = null;
+    [false, true].forEach((land) => {
+      const W = land ? 841.89 : 595.28, H = land ? 595.28 : 841.89, top = land ? 78 : 92, AW = W - 2 * M, AH = H - top - 34;
+      for (let c = 1; c <= Math.max(1, n); c++) {
+        const r = Math.ceil(n / c), cw = (AW - gap * (c - 1)) / c, ch = (AH - gap * (r - 1)) / r - cap;
+        const pw = Math.min(cw, ch * 4 / 3), area = pw * pw * 3 / 4;
+        if (ch > 20 && (!best || area > best.area)) best = { land, c, r, cw, ch, area, top };
+      }
+    });
+    const land = best ? best.land : false;
+    d.page(land); const W = d.W, H = d.H, cx = W / 2, top = best ? best.top : 92;
+    d.rect(0, 0, W, top - 14, { fill: NAVY });
+    let sd = 5; const rnd = () => ((sd = (sd * 9301 + 49297) % 233280) / 233280), CC = [[1, 0.36, 0.66], [0.36, 0.55, 1], [1, 0.81, 0.29], [0.18, 0.8, 0.56], [0.69, 0.42, 1]];
+    for (let i = 0; i < 34; i++) { const x = rnd() * W, y = 6 + rnd() * (top - 26); if (x > 110 && x < W - 110) continue; d.rect(x, y, 5 + rnd() * 6, 3 + rnd() * 3, { fill: CC[i % 5], r: 1 }); }
+    d.fit(cx, top * 0.36, (ctx.title || "Blind test"), land ? 22 : 24, W - 240, { bold: true, align: "center", color: [1, 1, 1], min: 14 });
+    d.fit(cx, top * 0.36 + 20, "Toutes les équipes" + (ctx.date ? " · " + ctx.date : ""), 11, W - 240, { align: "center", color: [1, 0.81, 0.29] });
+    if (!n) { d.text(cx, H / 2, "Aucune photo d'équipe", 16, { align: "center", color: GREY }); return; }
+    const { c, r, cw, ch } = best, AW = W - 2 * M;
+    P.forEach((t, i) => {
+      const row = Math.floor(i / c), inRow = row === r - 1 ? n - row * c : c, col = i % c;
+      const x0 = M + (AW - (inRow * cw + (inRow - 1) * gap)) / 2 + col * (cw + gap), y0 = top + row * (ch + cap + gap);
+      const z = d.img(x0, y0, cw, ch, t.photo, 6) || { x: x0, y: y0, w: cw, h: ch };
+      const fs = Math.max(7, Math.min(13, cw / 14)), ty = z.y + z.h + fs + 3, rc = t.rank <= 3 ? MED[t.rank - 1] : PINK;
+      const lbl = (t.rank === 1 ? "1er" : t.rank + "e"), lw = d.tw(lbl, fs, true) + 5;
+      const tx = z.x + (z.w - Math.min(z.w, lw + d.tw(t.name, fs, true))) / 2;
+      d.text(tx, ty, lbl, fs, { bold: true, color: rc });
+      d.fit(tx + lw, ty, t.name, fs, z.w - lw, { bold: true, color: NAVY, min: 6 });
+      d.fit(z.x + z.w / 2, ty + fs * 0.95 + 2, pts(t.total) + ((t.members || []).length ? " · " + t.members.join(", ") : ""), fs * 0.7, z.w, { align: "center", color: GREY, min: 5 });
+    });
+    d.line(M, H - 22, W - M, H - 22, { color: [0.85, 0.85, 0.88], lw: 0.5 });
+    d.text(cx, H - 10, "Bravo à toutes les équipes et merci à tous !", 8.5, { bold: true, align: "center", color: PINK });
+  }
+
+  const DOCS = { mosaic, souvenir, poster, teams: teamSheets, list: teamList, dj: djSheet, ans: answerSheets, blank: blankSheet, key: keySheet, score: scoreSheet, rules: rulesSheet };
   window.BTPDF = {
     // kinds : liste de documents dans l'ordre ; renvoie les octets du PDF
     make(kinds, ctx) { const d = new Doc(); kinds.forEach((k) => DOCS[k] && DOCS[k](d, ctx)); return { bytes: d.bytes(), pages: d.pages.length }; },

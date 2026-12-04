@@ -3175,9 +3175,9 @@ function tabScores(v) {
   if (g.status === "setup") { v.innerHTML = '<div class="card"><p class="muted">Le classement apparaîtra ici pendant la partie. Il n\'est visible que sur votre téléphone.</p></div>'; return; }
   v.innerHTML = '<div class="card"><h3>🏆 Podium actuel</h3>' + podiumHtml(d.ranking) + '<p class="muted small">🤫 Visible uniquement sur ce téléphone. Les équipes et l\'écran géant ne voient pas les points' + (g.showRanking ? " (sauf le podium final, actuellement affiché)" : "") + ".</p></div>" + rankTable(d.ranking, d.setup) +
     allAnswersHtml(d) +
-    '<div class="card"><button class="btn" id="sSouv">📸 Souvenir de la soirée (PDF A4 : classement + toutes les photos)</button><button class="btn ghost" id="sExp">⬇️ Exporter les résultats (CSV)</button></div>';
+    '<div class="card"><h3>📸 Souvenirs de la soirée (PDF A4)</h3><button class="btn" id="sSouv">📸 Classement + une photo par page</button><button class="btn alt" id="sMos">🖼️ Toutes les photos sur une seule page</button><button class="btn ghost" id="sExp">⬇️ Exporter les résultats (CSV)</button></div>';
   bindAdjust(v); bindAllAnswers(v);
-  $("#sExp").onclick = exportCsv; $("#sSouv").onclick = souvenirPdf;
+  $("#sExp").onclick = exportCsv; $("#sSouv").onclick = () => souvenirPdf("souvenir"); $("#sMos").onclick = () => souvenirPdf("mosaic");
 }
 
 /* ---- Onglet Équipes ---- */
@@ -4835,7 +4835,8 @@ function bindRestore(v) {
   const p = $("#rsPh", v); if (p) p.onclick = allPhotos;
 }
 // 📸 Souvenir A4 : podium, classement complet et toutes les photos d'équipe, à enregistrer ou partager
-async function souvenirPdf() {
+async function souvenirPdf(kind) {
+  kind = kind === "mosaic" ? "mosaic" : "souvenir";
   const d = S.data, st = d && d.setup, R = (d && d.ranking) || [];
   if (!R.length) return toast("Pas encore de classement : jouez au moins une manche", 3500);
   toast("📸 Préparation du souvenir…", 8000);
@@ -4844,15 +4845,16 @@ async function souvenirPdf() {
   const ranking = await Promise.all(R.map(async (x) => { const t = st.teams.find((y) => y.id === x.id) || { members: [] }; return { rank: x.rank, name: x.name, total: x.total, members: t.members || [], photo: ph[x.id] ? await toData(ph[x.id]) : null }; }));
   const when = S.pub && S.pub.phaseStart ? new Date(S.pub.phaseStart) : new Date();
   const date = when.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-  return makePdf(["souvenir"], "souvenir", null, { title: st.name || "Blind test", date: date.charAt(0).toUpperCase() + date.slice(1), ranking });
+  if (kind === "mosaic" && !ranking.some((x) => x.photo)) return toast("Aucune photo d'équipe dans cette partie", 3500);
+  return makePdf([kind], kind === "mosaic" ? "photos" : "souvenir", null, { title: st.name || "Blind test", date: date.charAt(0).toUpperCase() + date.slice(1), ranking });
 }
 function allPhotos() {
   const T = ((S.pub && S.pub.teams) || []).filter((t) => t.ph);
   if (!T.length) return toast("Aucune photo d'équipe dans cette partie", 3000);
   const m = document.createElement("div"); m.className = "modal"; m.style.cssText = "position:fixed;inset:0;z-index:9999;background:#0d0820;overflow:auto;padding:14px";
-  m.innerHTML = '<div class="row" style="justify-content:space-between"><b>📸 ' + T.length + ' photos</b><span class="row" style="margin:0;gap:6px"><button class="btn sm ghost" id="apPdf">📄 PDF A4</button><button class="btn sm" id="apX">Fermer</button></span></div><p class="small muted">Appui long sur une photo → « Enregistrer dans Photos », ou bouton 📥.</p>' +
+  m.innerHTML = '<div class="row" style="justify-content:space-between"><b>📸 ' + T.length + ' photos</b><span class="row" style="margin:0;gap:6px"><button class="btn sm ghost" id="apMos">🖼️ 1 page</button><button class="btn sm ghost" id="apPdf">📄 1 par page</button><button class="btn sm" id="apX">Fermer</button></span></div><p class="small muted">Appui long sur une photo → « Enregistrer dans Photos », ou bouton 📥.</p>' +
     T.map((t) => '<div style="margin:12px 0"><b>' + t.id + " – " + esc(t.name) + '</b><img src="' + phUrl(t) + '" style="width:100%;border-radius:12px;margin-top:6px" alt=""><a class="btn ghost sm" download="equipe-' + t.id + '.jpg" href="' + phUrl(t) + '">📥 Télécharger</a></div>').join("");
-  document.body.appendChild(m); $("#apX", m).onclick = () => m.remove(); $("#apPdf", m).onclick = souvenirPdf;
+  document.body.appendChild(m); $("#apX", m).onclick = () => m.remove(); $("#apPdf", m).onclick = () => souvenirPdf("souvenir"); $("#apMos", m).onclick = () => souvenirPdf("mosaic");
 }
 function rSecOf(t) {
   t = t.toLowerCase();
