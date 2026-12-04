@@ -579,7 +579,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-12-04-07h";
+const APP_V = "2026-12-04-08h";
 // 🔍 Pas de zoom involontaire (pincement à deux doigts, double toucher, champ de saisie) ; si l'écran est quand même zoomé, il revient à la normale
 (function () {
   // si l'écran est déjà zoomé, on laisse pincer pour pouvoir le rétrécir
@@ -3175,9 +3175,9 @@ function tabScores(v) {
   if (g.status === "setup") { v.innerHTML = '<div class="card"><p class="muted">Le classement apparaîtra ici pendant la partie. Il n\'est visible que sur votre téléphone.</p></div>'; return; }
   v.innerHTML = '<div class="card"><h3>🏆 Podium actuel</h3>' + podiumHtml(d.ranking) + '<p class="muted small">🤫 Visible uniquement sur ce téléphone. Les équipes et l\'écran géant ne voient pas les points' + (g.showRanking ? " (sauf le podium final, actuellement affiché)" : "") + ".</p></div>" + rankTable(d.ranking, d.setup) +
     allAnswersHtml(d) +
-    '<div class="card"><h3>📸 Souvenirs de la soirée (PDF A4)</h3><button class="btn" id="sSouv">📸 Classement + une photo par page</button><button class="btn alt" id="sMos">🖼️ Toutes les photos sur une seule page</button><button class="btn ghost" id="sExp">⬇️ Exporter les résultats (CSV)</button></div>';
+    '<div class="card"><h3>📸 Souvenirs de la soirée (PDF A4)</h3><button class="btn" id="sSouv">📸 Classement + une photo par page</button><button class="btn alt" id="sMos">🖼️ Toutes les photos sur une image (à enregistrer dans Photos)</button><button class="btn ghost sm" id="sMosP">📄 La même en PDF A4</button><button class="btn ghost" id="sExp">⬇️ Exporter les résultats (CSV)</button></div>';
   bindAdjust(v); bindAllAnswers(v);
-  $("#sExp").onclick = exportCsv; $("#sSouv").onclick = () => souvenirPdf("souvenir"); $("#sMos").onclick = () => souvenirPdf("mosaic");
+  $("#sExp").onclick = exportCsv; $("#sSouv").onclick = () => souvenirPdf("souvenir"); $("#sMos").onclick = mosaicImg; $("#sMosP").onclick = () => souvenirPdf("mosaic");
 }
 
 /* ---- Onglet Équipes ---- */
@@ -4848,13 +4848,73 @@ async function souvenirPdf(kind) {
   if (kind === "mosaic" && !ranking.some((x) => x.photo)) return toast("Aucune photo d'équipe dans cette partie", 3500);
   return makePdf([kind], kind === "mosaic" ? "photos" : "souvenir", null, { title: st.name || "Blind test", date: date.charAt(0).toUpperCase() + date.slice(1), ranking });
 }
+// 🖼️ Toutes les photos d'équipe sur UNE image JPEG (A4, haute définition) : appui long → « Enregistrer dans Photos »
+async function mosaicImg() {
+  const d = S.data, st = d && d.setup, R = (d && d.ranking) || [];
+  const ph = {}; ((S.pub && S.pub.teams) || []).forEach((t) => { if (t.ph) ph[t.id] = t; });
+  const list = (R.length ? R.map((x) => ({ id: x.id, rank: x.rank, name: x.name, total: x.total })) : ((S.pub && S.pub.teams) || []).map((t) => ({ id: t.id, rank: 0, name: t.name, total: null }))).filter((x) => ph[x.id]);
+  if (!list.length) return toast("Aucune photo d'équipe dans cette partie", 3500);
+  toast("🖼️ Création de l'image…", 8000);
+  const load = (t) => new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = phUrl(t); });
+  const imgs = await Promise.all(list.map((x) => load(ph[x.id])));
+  list.forEach((x, i) => { x.im = imgs[i]; const t = st.teams.find((y) => y.id === x.id); x.members = (t && t.members) || []; });
+  const P = list.filter((x) => x.im), n = P.length;
+  if (!n) return toast("Impossible de charger les photos", 3500);
+  // grille et orientation pour des photos les plus grandes possible (ratio moyen des photos)
+  const ar = P.reduce((a, x) => a + x.im.naturalWidth / x.im.naturalHeight, 0) / n;
+  const K = 4.1667, M = 26 * K, gap = 12 * K, cap = 34 * K; let best = null;
+  [false, true].forEach((land) => {
+    const W = (land ? 842 : 595) * K, H = (land ? 595 : 842) * K, top = (land ? 80 : 96) * K, AW = W - 2 * M, AH = H - top - 34 * K;
+    for (let c = 1; c <= n; c++) { const r = Math.ceil(n / c), cw = (AW - gap * (c - 1)) / c, ch = (AH - gap * (r - 1)) / r - cap, pw = Math.min(cw, ch * ar), area = pw * pw / ar; if (ch > 20 && (!best || area > best.area)) best = { land, c, r, cw, ch, area, top, W, H }; }
+  });
+  const { c, r, cw, ch, top, W, H } = best, cv = document.createElement("canvas"); cv.width = Math.round(W); cv.height = Math.round(H);
+  const g = cv.getContext("2d"), F = (sz, b) => (b ? "800 " : "500 ") + Math.round(sz) + "px -apple-system, system-ui, Segoe UI, Roboto, Helvetica, Arial, sans-serif";
+  const fitT = (txt, x, y, maxW, sz, col, b, al) => { let z = sz; g.font = F(z, b); while (z > 8 && g.measureText(txt).width > maxW) { z -= 1; g.font = F(z, b); } g.fillStyle = col; g.textAlign = al || "center"; g.fillText(txt, x, y); };
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+  g.fillStyle = "#1a1240"; g.fillRect(0, 0, W, top - 14 * K);
+  let sd = 5; const rnd = () => ((sd = (sd * 9301 + 49297) % 233280) / 233280), CC = ["#ff5ca8", "#5c8cff", "#ffcf4a", "#2ecc8f", "#b06bff"];
+  for (let i = 0; i < 40; i++) { const x = rnd() * W, y = (6 + rnd() * (top / K - 26)) * K; if (x > 120 * K && x < W - 120 * K) continue; g.fillStyle = CC[i % 5]; g.fillRect(x, y, (5 + rnd() * 6) * K, (3 + rnd() * 3) * K); }
+  const when = S.pub && S.pub.phaseStart ? new Date(S.pub.phaseStart) : new Date();
+  let date = when.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); date = date.charAt(0).toUpperCase() + date.slice(1);
+  fitT((st && st.name) || "Blind test", W / 2, top * 0.42, W - 260 * K, (best.land ? 24 : 26) * K, "#fff", true);
+  fitT("Toutes les équipes · " + date, W / 2, top * 0.42 + 22 * K, W - 260 * K, 12 * K, "#ffcf4a", false);
+  const MED = ["#d9a521", "#9ea3b8", "#cc8040"], AW = W - 2 * M;
+  P.forEach((t, i) => {
+    const row = Math.floor(i / c), inRow = row === r - 1 ? n - row * c : c, col = i % c;
+    const x0 = M + (AW - (inRow * cw + (inRow - 1) * gap)) / 2 + col * (cw + gap), y0 = top + row * (ch + cap + gap);
+    const iw = t.im.naturalWidth, ih = t.im.naturalHeight, sc = Math.min(cw / iw, ch / ih), dw = iw * sc, dh = ih * sc, X = x0 + (cw - dw) / 2, Y = y0 + (ch - dh) / 2;
+    g.save(); g.beginPath(); if (g.roundRect) g.roundRect(X, Y, dw, dh, 8 * K); else g.rect(X, Y, dw, dh); g.clip(); g.drawImage(t.im, X, Y, dw, dh); g.restore();
+    const fs = Math.max(8 * K, Math.min(15 * K, cw / 13)), ty = Y + dh + fs * 1.15;
+    const lbl = t.rank ? (t.rank === 1 ? "1er " : t.rank + "e ") : "";
+    g.font = F(fs, true); const lw = g.measureText(lbl).width; let nm = t.name; while (nm.length > 2 && lw + g.measureText(nm).width > dw) nm = nm.slice(0, -2) + "…";
+    const tw = lw + g.measureText(nm).width, tx = X + (dw - tw) / 2;
+    g.textAlign = "left"; g.fillStyle = t.rank && t.rank <= 3 ? MED[t.rank - 1] : "#dc3880"; g.fillText(lbl, tx, ty); g.fillStyle = "#1a1240"; g.fillText(nm, tx + lw, ty);
+    fitT((t.total != null ? t.total + " pts" : "") + (t.members.length ? (t.total != null ? " · " : "") + t.members.join(", ") : ""), X + dw / 2, ty + fs * 0.95, dw, fs * 0.72, "#73737f", false);
+  });
+  fitT("Bravo à toutes les équipes et merci à tous !", W / 2, H - 12 * K, W - 2 * M, 9 * K, "#dc3880", true);
+  const blob = await new Promise((ok) => cv.toBlob(ok, "image/jpeg", 0.9));
+  const fname = (((st && st.name) || "Blind test").replace(/[^\w\u00C0-\u017F -]+/g, "").trim().replace(/\s+/g, "-") || "Blind-test") + "-photos.jpg";
+  const url = URL.createObjectURL(blob), file = new File([blob], fname, { type: "image/jpeg" });
+  const m = document.createElement("div"); m.style.cssText = "position:fixed;inset:0;z-index:10000;background:#0d0820;overflow:auto;padding:14px";
+  m.innerHTML = '<div class="row" style="justify-content:space-between;margin:0 0 8px"><b>🖼️ Toutes les photos</b><button class="btn sm" id="miX">Fermer</button></div>' +
+    '<p class="small">📲 <b>Appui long sur l\'image → « Enregistrer dans Photos »</b>, ou bouton ci-dessous.</p>' +
+    '<img src="' + url + '" alt="Toutes les photos" style="width:100%;border-radius:8px;display:block;background:#fff">' +
+    '<div class="row"><button class="btn grow" id="miS">📲 Enregistrer / partager l\'image</button></div>';
+  document.body.appendChild(m);
+  $("#miX", m).onclick = () => { m.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); };
+  $("#miS", m).onclick = async () => {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: fname }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
+    const a = document.createElement("a"); a.href = url; a.download = fname; document.body.appendChild(a); a.click(); a.remove();
+  };
+  toast("✅ Image prête", 2000);
+}
 function allPhotos() {
   const T = ((S.pub && S.pub.teams) || []).filter((t) => t.ph);
   if (!T.length) return toast("Aucune photo d'équipe dans cette partie", 3000);
   const m = document.createElement("div"); m.className = "modal"; m.style.cssText = "position:fixed;inset:0;z-index:9999;background:#0d0820;overflow:auto;padding:14px";
-  m.innerHTML = '<div class="row" style="justify-content:space-between"><b>📸 ' + T.length + ' photos</b><span class="row" style="margin:0;gap:6px"><button class="btn sm ghost" id="apMos">🖼️ 1 page</button><button class="btn sm ghost" id="apPdf">📄 1 par page</button><button class="btn sm" id="apX">Fermer</button></span></div><p class="small muted">Appui long sur une photo → « Enregistrer dans Photos », ou bouton 📥.</p>' +
+  m.innerHTML = '<div class="row" style="justify-content:space-between"><b>📸 ' + T.length + ' photos</b><span class="row" style="margin:0;gap:6px"><button class="btn sm ghost" id="apMos">🖼️ 1 image</button><button class="btn sm ghost" id="apPdf">📄 1 par page</button><button class="btn sm" id="apX">Fermer</button></span></div><p class="small muted">Appui long sur une photo → « Enregistrer dans Photos », ou bouton 📥.</p>' +
     T.map((t) => '<div style="margin:12px 0"><b>' + t.id + " – " + esc(t.name) + '</b><img src="' + phUrl(t) + '" style="width:100%;border-radius:12px;margin-top:6px" alt=""><a class="btn ghost sm" download="equipe-' + t.id + '.jpg" href="' + phUrl(t) + '">📥 Télécharger</a></div>').join("");
-  document.body.appendChild(m); $("#apX", m).onclick = () => m.remove(); $("#apPdf", m).onclick = () => souvenirPdf("souvenir"); $("#apMos", m).onclick = () => souvenirPdf("mosaic");
+  document.body.appendChild(m); $("#apX", m).onclick = () => m.remove(); $("#apPdf", m).onclick = () => souvenirPdf("souvenir"); $("#apMos", m).onclick = mosaicImg;
 }
 function rSecOf(t) {
   t = t.toLowerCase();
