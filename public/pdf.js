@@ -59,7 +59,8 @@
       this.c.push("q " + clip + n2(dw) + " 0 0 " + n2(dh) + " " + n2(X) + " " + n2(Y) + " cm /" + name + " Do Q");
       return { x: X, y: Yt, w: dw, h: dh };
     }
-    page() { this.c = []; this.pages.push(this.c); this.y = this.M; return this; }
+    // page A4 (paysage si land : pour une photo en largeur)
+    page(land) { this.W = land ? 841.89 : 595.28; this.H = land ? 595.28 : 841.89; this.c = []; this.c.land = !!land; this.pages.push(this.c); this.y = this.M; return this; }
     tw(s, size, bold) { const t = enc(s), w = bold ? WB : WR; let n = 0; for (let i = 0; i < t.length; i++) { const k = t.charCodeAt(i) - 32; n += w[k] != null ? w[k] : 500; } return (n * size) / 1000; }
     text(x, y, s, size, o) {
       o = o || {}; const t = enc(s); if (!t.trim()) return;
@@ -109,7 +110,7 @@
       add("<< /Type /Catalog /Pages 2 0 R >>"); add(""); add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"); add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
       const kids = [];
       const xo = this.imgs.map((im, i) => "/Im" + (i + 1) + " " + add("<< /Type /XObject /Subtype /Image /Width " + im.w + " /Height " + im.h + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + im.bin.length + " >>\nstream\n" + im.bin + "\nendstream") + " 0 R").join(" ");
-      this.pages.forEach((c) => { const body = c.join("\n"); const ci = add("<< /Length " + body.length + " >>\nstream\n" + body + "\nendstream"); kids.push(add("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + n2(this.W) + " " + n2(this.H) + "] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>" + (xo ? " /XObject << " + xo + " >>" : "") + " >> /Contents " + ci + " 0 R >>")); });
+      this.pages.forEach((c) => { const body = c.join("\n"); const ci = add("<< /Length " + body.length + " >>\nstream\n" + body + "\nendstream"); kids.push(add("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + (c.land ? "841.89 595.28" : "595.28 841.89") + "] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>" + (xo ? " /XObject << " + xo + " >>" : "") + " >> /Contents " + ci + " 0 R >>")); });
       objs[1] = "<< /Type /Pages /Kids [" + kids.map((k) => k + " 0 R").join(" ") + "] /Count " + kids.length + " >>";
       let out = "%PDF-1.4\n%\xe2\xe3\xcf\xd3\n"; const off = [];
       objs.forEach((o, i) => { off.push(out.length); out += (i + 1) + " 0 obj\n" + o + "\nendobj\n"; });
@@ -309,7 +310,7 @@
   function souvenir(d, ctx) {
     const W = d.W, H = d.H, M = 40, cx = W / 2, NAVY = [0.1, 0.07, 0.24], GOLD = [0.85, 0.65, 0.13], MED = [[0.85, 0.65, 0.13], [0.62, 0.64, 0.72], [0.8, 0.5, 0.25]];
     const R = ctx.ranking || [], rk = (n) => (n === 1 ? "1er" : n + "e");
-    const foot = () => { d.line(M, H - 30, W - M, H - 30, { color: [0.85, 0.85, 0.88], lw: 0.5 }); d.text(M, H - 18, (ctx.title || "Blind test") + (ctx.date ? " · " + ctx.date : ""), 8.5, { color: GREY }); d.text(W - M, H - 18, "Page " + d.pages.length, 8.5, { color: GREY, align: "right" }); };
+    const foot = () => { const W = d.W, H = d.H; d.line(M, H - 30, W - M, H - 30, { color: [0.85, 0.85, 0.88], lw: 0.5 }); d.text(M, H - 18, (ctx.title || "Blind test") + (ctx.date ? " · " + ctx.date : ""), 8.5, { color: GREY }); d.text(W - M, H - 18, "Page " + d.pages.length, 8.5, { color: GREY, align: "right" }); };
     // --- page 1 : en-tête + podium
     d.page(); d.rect(0, 0, W, 128, { fill: NAVY });
     let sd = 11; const rnd = () => ((sd = (sd * 9301 + 49297) % 233280) / 233280), CC = [[1, 0.36, 0.66], [0.36, 0.55, 1], [1, 0.81, 0.29], [0.18, 0.8, 0.56], [0.69, 0.42, 1]];
@@ -324,9 +325,9 @@
       const order = top.length === 3 ? [1, 0, 2] : top.map((_, i) => i), slot = (W - 2 * M) / 3;
       order.forEach((i, pos) => {
         const t = top[i], big = i === 0, r = big ? 62 : 46, x0 = top.length === 3 ? M + slot * pos + slot / 2 : M + slot * (i + (3 - top.length) / 2) + slot / 2, yy = y + (big ? 70 : 88);
-        d.disc(x0, yy, r + 6, { fill: MED[i] });
+        const mc = MED[Math.min(t.rank, 3) - 1]; d.disc(x0, yy, r + 6, { fill: mc });
         if (!(t.photo && d.photo(x0, yy, r, t.photo))) { d.disc(x0, yy, r, { fill: NAVY }); d.text(x0, yy + r * 0.35, String(t.rank), r, { bold: true, align: "center", color: [1, 1, 1] }); }
-        d.disc(x0 + r * 0.72, yy - r * 0.72, big ? 20 : 16, { fill: MED[i], stroke: [1, 1, 1], lw: 2 }); d.text(x0 + r * 0.72, yy - r * 0.72 + (big ? 6 : 5), rk(t.rank), big ? 14 : 11, { bold: true, align: "center", color: [1, 1, 1] });
+        d.disc(x0 + r * 0.72, yy - r * 0.72, big ? 20 : 16, { fill: mc, stroke: [1, 1, 1], lw: 2 }); d.text(x0 + r * 0.72, yy - r * 0.72 + (big ? 6 : 5), rk(t.rank), big ? 14 : 11, { bold: true, align: "center", color: [1, 1, 1] });
         d.fit(x0, yy + r + 26, t.name, big ? 17 : 14, slot - 12, { bold: true, align: "center", color: NAVY, min: 9 });
         d.text(x0, yy + r + 42, pts(t.total), 11, { bold: true, align: "center", color: big ? GOLD : GREY });
       });
@@ -339,7 +340,7 @@
       const rh = 40;
       if (y + rh > H - 44) { foot(); d.page(); y = M + 10; tableHead(); }
       if (i % 2 === 0) d.rect(M, y, W - 2 * M, rh, { fill: i < 3 ? BAND : LIGHT, r: 4 });
-      d.text(M + 12, y + 25, String(t.rank), 13, { bold: true, color: i < 3 ? MED[i] : INK });
+      d.text(M + 12, y + 25, String(t.rank), 13, { bold: true, color: t.rank <= 3 ? MED[t.rank - 1] : INK });
       if (t.photo && d.photo(M + 52, y + rh / 2, 15, t.photo)) {} else d.disc(M + 52, y + rh / 2, 15, { fill: [0.85, 0.85, 0.9] });
       d.fit(M + 76, y + 17, t.name, 12, W - 2 * M - 160, { bold: true, color: INK });
       d.fit(M + 76, y + 31, (t.members || []).join(", "), 8.5, W - 2 * M - 160, { color: GREY, min: 6 });
@@ -347,22 +348,21 @@
       y += rh + 2;
     });
     foot();
-    // --- les photos, 2 par page
-    const P = R.filter((t) => t.photo);
-    for (let i = 0; i < P.length; i += 2) {
-      d.page(); d.fit(cx, 34, (ctx.title || "Blind test") + " · les équipes en photo", 11, W - 2 * M, { bold: true, align: "center", color: GREY });
-      [P[i], P[i + 1]].forEach((t, j) => {
-        if (!t) return;
-        const by = 50 + j * 382, bh = 300;
-        const z = d.img(M, by, W - 2 * M, bh, t.photo, 10) || { y: by, h: bh };
-        let ty = z.y + z.h + 22;
-        d.text(M, ty, rk(t.rank), 15, { bold: true, color: t.rank <= 3 ? MED[t.rank - 1] : PINK });
-        d.fit(M + 42, ty, t.name, 15, W - 2 * M - 130, { bold: true, color: NAVY });
-        d.text(W - M, ty, pts(t.total), 13, { bold: true, align: "right", color: INK });
-        if (t.members && t.members.length) d.para(M, ty + 16, t.members.join("  ·  "), 9.5, W - 2 * M, { color: GREY });
-      });
+    // --- les photos : une par page, entière et le plus grand possible
+    R.filter((t) => t.photo).forEach((t) => {
+      const b0 = atob(String(t.photo).split(",")[1] || "").slice(0, 4000); let iw = 0, ih = 0;
+      for (let i = 2; i < b0.length - 9;) { if (b0.charCodeAt(i) !== 0xff) { i++; continue; } const m = b0.charCodeAt(i + 1), len = (b0.charCodeAt(i + 2) << 8) | b0.charCodeAt(i + 3); if (m >= 0xc0 && m <= 0xc3) { ih = (b0.charCodeAt(i + 5) << 8) | b0.charCodeAt(i + 6); iw = (b0.charCodeAt(i + 7) << 8) | b0.charCodeAt(i + 8); break; } i += 2 + len; }
+      d.page(iw > ih); const W = d.W, H = d.H, cx = W / 2;
+      d.fit(cx, 34, (ctx.title || "Blind test") + " · les équipes en photo", 11, W - 2 * M, { bold: true, align: "center", color: GREY });
+      const ml = (t.members || []).length ? d.wrap(t.members.join("  ·  "), 11, W - 2 * M) : [], capH = 40 + ml.length * 15;
+      const z = d.img(M - 14, 48, W - 2 * (M - 14), H - 48 - 44 - capH - 10, t.photo, 12) || { y: 48, h: 300 };
+      let ty = z.y + z.h + 30;
+      d.text(M, ty, rk(t.rank), 20, { bold: true, color: t.rank <= 3 ? MED[t.rank - 1] : PINK });
+      d.fit(M + 54, ty, t.name, 20, W - 2 * M - 170, { bold: true, color: NAVY, min: 12 });
+      d.text(W - M, ty, pts(t.total), 15, { bold: true, align: "right", color: INK });
+      if (ml.length) d.para(M, ty + 20, t.members.join("  ·  "), 11, W - 2 * M, { color: GREY });
       foot();
-    }
+    });
   }
 
   const DOCS = { souvenir, poster, teams: teamSheets, list: teamList, dj: djSheet, ans: answerSheets, blank: blankSheet, key: keySheet, score: scoreSheet, rules: rulesSheet };
