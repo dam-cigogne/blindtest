@@ -600,7 +600,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-12-21-01h";
+const APP_V = "2026-12-21-02h";
 // 🔍 Pas de zoom involontaire (pincement à deux doigts, double toucher, champ de saisie) ; si l'écran est quand même zoomé, il revient à la normale
 (function () {
   // si l'écran est déjà zoomé, on laisse pincer pour pouvoir le rétrécir
@@ -2833,7 +2833,7 @@ function renderTab() {
   // 🏆 Classement à tout moment (dès qu'une manche est publiée), même en pleine manche
   const G = S.data && S.data.game;
   if (S.tab === "jeu" && G && G.status === "running" && G.states.some((x) => x === "published") && !(G.states[G.m] === "published")) {
-    v.insertAdjacentHTML("beforeend", '<div class="card"><h3>🏆 Classement à tout moment</h3>' + rkLandBtn(G, S.data) + '<p class="small muted">Le classement des manches déjà publiées, sur l\'écran géant et les téléphones, quand vous voulez.</p><button class="btn big rankbtn" id="gRankAny">' + (G.showRanking ? "🙈 Masquer le classement de l\'écran" : "🏆 Montrer le classement sur l\'écran géant") + "</button>" + (G.showRanking ? '<button class="btn ghost" id="gRankAny2" style="width:100%;margin-top:6px">🔁 Rejouer l\'animation</button>' : "") + "</div>");
+    v.insertAdjacentHTML("beforeend", '<div class="card"><h3>🏆 Classement à tout moment</h3>' + rkLandBtn(G, S.data) + '<p class="small muted">Le classement des manches déjà publiées, sur l\'écran géant et les téléphones, quand vous voulez.</p>'+ (G.m >= ((S.data.setup || {}).manches || []).length - 1 && G.states && G.states[G.m] === "published" ? '<p class="small" style="color:#ffd166">🏁 Pour la <b>révélation finale</b> (du dernier au premier, avec roulement de tambour et fanfare), touchez d\'abord <b>« 🏁 Terminer la partie »</b> plus haut. Ici, le classement s\'affiche d\'un coup.</p>' : "") + '<button class="btn big rankbtn" id="gRankAny">' + (G.showRanking ? "🙈 Masquer le classement de l\'écran" : "🏆 Montrer le classement sur l\'écran géant") + "</button>" + (G.showRanking ? '<button class="btn ghost" id="gRankAny2" style="width:100%;margin-top:6px">🔁 Rejouer l\'animation</button>' : "") + "</div>");
     $("#gRankAny").onclick = () => gameAct("showRanking", { show: !G.showRanking });
     bindRkLand(G);
     if ($("#gRankAny2")) $("#gRankAny2").onclick = () => gameAct("showRanking", { show: true });
