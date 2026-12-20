@@ -600,7 +600,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-12-21-08h";
+const APP_V = "2026-12-21-10h";
 // 🔍 Pas de zoom involontaire (pincement à deux doigts, double toucher, champ de saisie) ; si l'écran est quand même zoomé, il revient à la normale
 (function () {
   // si l'écran est déjà zoomé, on laisse pincer pour pouvoir le rétrécir
@@ -869,7 +869,7 @@ function myAnswerTap(m, k, j, v) {
   const b = doc && doc.querySelector('.arow[data-i="' + k + '"] [data-ch="' + j + '"]');
   if (!b) return toast("⏳ Votre feuille se charge, réessayez dans 2 s", 2500);
   if (b.disabled) return toast("🔒 Trop tard, la réponse est verrouillée", 3000);
-  b.click(); S.myCh = { key: m + ":" + k, j };
+  b.click(); S.myCh = { key: m + ":" + k, j }; myFlush(null, true);
   $$("[data-myc]", v).forEach((x) => x.classList.toggle("me", Number(x.dataset.myc) === j));
   toast("✓ Réponse " + "ABCDEF"[j] + " envoyée pour votre équipe", 2000);
 }
@@ -886,8 +886,19 @@ function bindMyAns(v, k) {
     if (!e) { if (st) st.textContent = "⏳ Votre feuille se charge, réessayez dans 2 s"; return; }
     if (e.disabled || e.readOnly || (row.classList.contains("lock"))) { if (st) st.textContent = "🔒 Trop tard, ce morceau est verrouillé"; return; }
     e.value = i.value; e.dispatchEvent(new Event("input", { bubbles: true }));
-    if (st) st.textContent = "✓ Enregistré sur la feuille de votre équipe";
+    if (st) st.textContent = "✏️ …";
+    myFlush(st);
   }));
+}
+// 💾 la feuille cachée n'a pas le droit de « compter » sur iPhone : c'est ce téléphone qui l'envoie, puis on lit la vraie réponse du serveur
+function myFlush(st, now) {
+  clearTimeout(S.myFlT);
+  S.myFlT = setTimeout(async () => {
+    const fr = $("#myF iframe"), w = fr && fr.contentWindow; if (!w || !w.saveAnswers) return;
+    try { w.clearTimeout(w.S && w.S.saveT); await w.saveAnswers(); } catch (e) {}
+    const t = (w.document.getElementById("tSave") || {}).textContent || "";
+    if (st && st.isConnected) st.textContent = /✓/.test(t) ? "✓ Enregistré" : t || "⚠️ Pas encore enregistré, réessayez";
+  }, now ? 0 : 600);
 }
 function animTabs() { const t = blindTeam() ? TABS.slice(0, 1).concat([["mesrep", "✍️ Mes réponses"]], TABS.slice(1)) : TABS.slice(); return venueOf() === "none" ? t.slice(0, 1).concat([["ecran", "📺 Écran"]], t.slice(1)) : t; }
 // 📺 L'écran géant en « mini-télé » dans un téléphone : rendu exactement comme l'écran (1280×720), mis à l'échelle ; couché en portrait
@@ -2942,8 +2953,8 @@ setInterval(async () => {
     const d = S.data, g = d.game, man = d.setup.manches[g.m], nx = man.songs[g.k + 1];
     pvStop();
     if (await gameAct("next")) {
-      if (LS.get("bt_combo", false) && !scrOn() && !isQzM(man) && audioOn()) { sonoLocal(); pvGo(nx, p.extractSec); }
-      await gameAct("play");
+      // 🔊 le son de ce téléphone suit tout seul le lancement (sonoSync), comme sur les autres téléphones
+      PV.localKey = 0; await gameAct("play"); pollNow();
     }
   } finally { S.autoBusy = false; }
 }, 500);
