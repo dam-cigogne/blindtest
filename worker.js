@@ -11,7 +11,7 @@ const json = (o, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-const APP_V = "2026-12-20-14h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
+const APP_V = "2026-12-20-18h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
 const defaultSetup = () => ({
   name: "Blind test",
   codes: { anim: null, dj: null },
@@ -201,6 +201,8 @@ export default {
 const clip = (s, n) => String(s == null ? "" : s).slice(0, n);
 // 📲 nom comparé sans accents ni majuscules (inscription par QR code unique)
 const normN = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+// 🎵 empreintes des morceaux des manches : la musique d'attente de l'écran les évite sans connaître les titres
+const hashKeys = (ms) => { const o = []; (ms || []).forEach((m) => (m.songs || []).forEach((x) => { const k = (x.t + "|" + x.a).toLowerCase(); let h = 5381; for (let i = 0; i < k.length; i++) h = ((h * 33) ^ k.charCodeAt(i)) >>> 0; o.push(h.toString(36)); })); return o; };
 const rndTok = (n) => { const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let o = ""; const b = new Uint8Array(n); crypto.getRandomValues(b); for (const x of b) o += A[x % A.length]; return o; };
 const cleanPv = (p) => (p && (p.s === "it" || p.s === "dz") && /^\d{1,15}$/.test(String(p.id)) ? { s: p.s, id: String(p.id), t: clip(p.t, 100), a: clip(p.a, 100) } : undefined);
 const cleanList = (a) => (Array.isArray(a) ? a.map((x) => clip(x, 80)).filter(Boolean).slice(0, 12) : []);
@@ -499,7 +501,7 @@ export class Soiree extends DurableObject {
       showTeams: game.showTeams ? (game.showTeams === true ? { mode: "all", i: 0 } : game.showTeams) : null,
       cutAt: game.cutAt || 0,
       // QR codes affichés sur l'écran géant (seulement quand l'animateur le demande)
-      join: setup.joinOpen && setup.joinCode && game.status !== "running" ? { jc: setup.joinCode, n: this.joined.length, names: this.joined.slice(-90).map((j) => j.n), faces: this.joined.slice(-90).map((j) => ({ p: j.pid, n: j.n, f: j.f || 0 })) } : null,
+      join: setup.joinOpen && setup.joinCode && game.status !== "running" ? { mus: setup.lobbyMus !== false, ex: hashKeys(setup.manches), jc: setup.joinCode, n: this.joined.length, names: this.joined.slice(-90).map((j) => j.n), faces: this.joined.slice(-90).map((j) => ({ p: j.pid, n: j.n, f: j.f || 0 })) } : null,
       showQr: game.showQr ? {
         mode: game.showQr.mode, i: game.showQr.i || 0,
         teams: setup.teams.map((t) => ({ id: t.id, name: t.name, code: t.code, url: (setup.baseUrl || this.origin || "") + "/?t=" + t.id + "&c=" + encodeURIComponent(t.code) + (this.essai ? "&essai=1" : "") })),
@@ -583,13 +585,13 @@ export class Soiree extends DurableObject {
     // ---- 📲 inscription avec le QR code unique (public, protégé par le code d'inscription)
     if (path === "/join" && method === "POST") {
       const st = this.setup;
-      if (!st.joinOpen || !st.joinCode || String(body.jc || "").toUpperCase() !== st.joinCode) return json({ error: "Les inscriptions sont fermées : demandez à l'animateur" }, 403);
+      if (who !== "anim" && (!st.joinOpen || !st.joinCode || String(body.jc || "").toUpperCase() !== st.joinCode)) return json({ error: "Les inscriptions sont fermées : demandez à l'animateur" }, 403);
       const n = clip(String(body.n || "").replace(/\s+/g, " ").trim(), 60);
       if (normN(n).length < 2) return json({ error: "Tapez votre prénom et votre nom" }, 400);
       const face = body.face ? String(body.face) : "";
       if (face && (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(face) || face.length > 122000)) return json({ error: "Photo invalide ou trop lourde : reprenez-la" }, 400);
       let j = this.joined.find((x) => normN(x.n) === normN(n)); // même prénom + nom = on retrouve sa fiche
-      if (!j && !face) return json({ error: "🤳 Le selfie est obligatoire pour jouer" }, 400);
+      if ((!j || !j.f) && !face && who !== "anim") return json({ error: "🤳 Le selfie est obligatoire pour jouer" }, 400);
       if (!j) {
         if (this.joined.length >= 300) return json({ error: "Inscriptions complètes" }, 400);
         j = { pid: rndTok(8), tok: rndTok(12), n, t: Date.now() }; this.joined.push(j);
@@ -625,6 +627,7 @@ export class Soiree extends DurableObject {
     }
     if (path === "/joinctl" && method === "POST") {
       if (who !== "anim") return json({ error: "non autorisé" }, 401);
+      if (typeof body.mus === "boolean") this.setup.lobbyMus = body.mus;
       if (typeof body.open === "boolean") { this.setup.joinOpen = body.open; if (body.open && !this.setup.joinCode) this.setup.joinCode = rndTok(5); }
       if (body.clear) { for (const j of this.joined) if (j.f) await this.ctx.storage.delete("face:" + j.pid); this.joined = []; }
       if (body.del) { await this.ctx.storage.delete("face:" + body.del); this.joined = this.joined.filter((j) => j.pid !== body.del); }
