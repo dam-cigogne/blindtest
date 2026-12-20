@@ -600,7 +600,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-12-21-13h";
+const APP_V = "2026-12-21-14h";
 // 🔍 Pas de zoom involontaire (pincement à deux doigts, double toucher, champ de saisie) ; si l'écran est quand même zoomé, il revient à la normale
 (function () {
   // si l'écran est déjà zoomé, on laisse pincer pour pouvoir le rétrécir
@@ -891,6 +891,22 @@ function bindMyAns(v, k) {
   }));
 }
 // 💾 la feuille cachée n'a pas le droit de « compter » sur iPhone : c'est ce téléphone qui l'envoie, puis on lit la vraie réponse du serveur
+// 🃏 mes jokers quand je joue aussi : copiés de ma feuille d'équipe (cachée) et joués d'ici
+function myJk(v) {
+  const bar = $(".ctlbar", v); if (!bar || !blindTeam() || !S.pub || !S.pub.jokers) return;
+  const fr = $("#myF iframe"); let doc = null, w = null; try { doc = fr && fr.contentDocument; w = fr && fr.contentWindow; } catch (e) {}
+  const x = doc && doc.getElementById("jkX2"), hi = doc && doc.getElementById("jkHint");
+  if (!x && !hi) { setTimeout(() => { if (!$(".myjk", v) && S.tab === "jeu") myJk(v); }, 1500); return; }
+  const b = (src, id) => src ? '<button class="btn ' + (src.disabled ? "ghost" : src.classList.contains("warn") ? "warn" : "alt") + '" id="' + id + '"' + (src.disabled ? " disabled" : "") + ">" + src.innerHTML + "</button>" : "";
+  bar.insertAdjacentHTML("beforebegin", '<div class="myjk card" style="display:flex;gap:8px;align-items:center;margin:8px 0;padding:8px 10px"><b style="white-space:nowrap">🃏 Mes jokers</b>' + b(x, "myJkX2") + b(hi, "myJkHint") + "</div>");
+  const use = async (type, txt) => {
+    if (!(await confirmBox(txt, "Oui, jouer le joker"))) return;
+    try { await w.api("/team/joker", { method: "POST", body: { type } }); toast(type === "x2" ? "🃏 ×2 joué sur cette manche !" : "💡 Indice : il s'affiche dans ✍️ Mes réponses", 3500); try { w.pollNow && w.pollNow(); } catch (e) {} pollNow(); setTimeout(() => { if (S.tab === "jeu") renderTab(); }, 1500); }
+    catch (e) { toast("⚠️ " + e.message, 4000); }
+  };
+  if ($("#myJkX2", v)) $("#myJkX2", v).onclick = () => use("x2", "Jouer votre joker <b>×2</b> sur cette manche ?<br>Tous vos points de la manche compteront double. Une seule fois dans la partie.");
+  if ($("#myJkHint", v)) $("#myJkHint", v).onclick = () => use("hint", "Utiliser votre joker <b>💡 Indice</b> sur ce morceau ? Une seule fois dans la partie.");
+}
 function myFlush(st, now) {
   clearTimeout(S.myFlT);
   S.myFlT = setTimeout(async () => {
@@ -3126,6 +3142,7 @@ function tabJeu(v) {
   if ($("#aAuto")) $("#aAuto").onchange = (e) => { LS.set("bt_auto", Number(e.target.value) || 0); toast(Number(e.target.value) ? "⏩ Enchaînement auto activé" : "Enchaînement auto coupé"); S.lastSig = ""; renderTab(); };
   if ($("#aQH")) $("#aQH").onchange = (e) => qzHereSet(e.target.checked);
   if ($(".myans", v)) bindMyAns(v, g.k);
+  myJk(v);
   $$("[data-myc]", v).forEach((b) => (b.onclick = () => myAnswerTap(g.m, g.k, Number(b.dataset.myc), v)));
   on("gNext", () => nextWithUndo(gameAct)); on("gPrev", () => { pvStop(); gameAct("prev"); });
   on("aStop", pvStop);
