@@ -184,7 +184,7 @@ export default {
     }
     if (url.pathname.startsWith("/api/")) {
       // Mode essai : une partie séparée, la vraie soirée n'est jamais touchée
-      const name = request.headers.get("x-essai") === "1" || ((url.pathname === "/api/photo" || url.pathname === "/api/podbg") && url.searchParams.get("essai") === "1") ? "essai" : "main";
+      const name = request.headers.get("x-essai") === "1" || ((url.pathname === "/api/photo" || url.pathname === "/api/podbg" || url.pathname === "/api/face") && url.searchParams.get("essai") === "1") ? "essai" : "main";
       const stub = env.SOIREE.get(env.SOIREE.idFromName(name));
       return stub.fetch(request);
     }
@@ -278,6 +278,14 @@ export class Soiree extends DurableObject {
       return t && String(t.code).toUpperCase() === code.toUpperCase() ? "team" : null;
     }
     return null;
+  }
+
+  // 🤳 joueur seul dans son équipe (chacun pour soi) : son selfie devient la photo de l'équipe (si elle n'en a pas, ou s'il vient de le changer)
+  async faceToTeam(j, force) {
+    const t = this.setup.teams.find((x) => x.members.length === 1 && normN(x.members[0]) === normN(j.n));
+    if (!t || !j.f || (this.photos[t.code] && !force)) return;
+    const data = await this.ctx.storage.get("face:" + j.pid); if (!data) return;
+    await this.ctx.storage.put("photo:" + t.code, data); this.photos[t.code] = Date.now(); await this.save("photos");
   }
 
   // 👑 capitaine d'une équipe : choisi par l'animateur, sinon le 1er membre inscrit par QR code, sinon le 1er membre
@@ -458,7 +466,7 @@ export class Soiree extends DurableObject {
       showTeams: game.showTeams ? (game.showTeams === true ? { mode: "all", i: 0 } : game.showTeams) : null,
       cutAt: game.cutAt || 0,
       // QR codes affichés sur l'écran géant (seulement quand l'animateur le demande)
-      join: setup.joinOpen && setup.joinCode && game.status !== "running" ? { jc: setup.joinCode, n: this.joined.length, names: this.joined.slice(-90).map((j) => j.n) } : null,
+      join: setup.joinOpen && setup.joinCode && game.status !== "running" ? { jc: setup.joinCode, n: this.joined.length, names: this.joined.slice(-90).map((j) => j.n), faces: this.joined.slice(-90).map((j) => ({ p: j.pid, n: j.n, f: j.f || 0 })) } : null,
       showQr: game.showQr ? {
         mode: game.showQr.mode, i: game.showQr.i || 0,
         teams: setup.teams.map((t) => ({ id: t.id, name: t.name, code: t.code, url: (setup.baseUrl || this.origin || "") + "/?t=" + t.id + "&c=" + encodeURIComponent(t.code) + (this.essai ? "&essai=1" : "") })),
@@ -545,25 +553,48 @@ export class Soiree extends DurableObject {
       if (!st.joinOpen || !st.joinCode || String(body.jc || "").toUpperCase() !== st.joinCode) return json({ error: "Les inscriptions sont fermées : demandez à l'animateur" }, 403);
       const n = clip(String(body.n || "").replace(/\s+/g, " ").trim(), 60);
       if (normN(n).length < 2) return json({ error: "Tapez votre prénom et votre nom" }, 400);
+      const face = body.face ? String(body.face) : "";
+      if (face && (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(face) || face.length > 122000)) return json({ error: "Photo invalide ou trop lourde : reprenez-la" }, 400);
       let j = this.joined.find((x) => normN(x.n) === normN(n)); // même prénom + nom = on retrouve sa fiche
+      if (!j && !face) return json({ error: "🤳 Le selfie est obligatoire pour jouer" }, 400);
       if (!j) {
         if (this.joined.length >= 300) return json({ error: "Inscriptions complètes" }, 400);
-        j = { pid: rndTok(8), tok: rndTok(12), n, t: Date.now() }; this.joined.push(j); await this.save("joined");
+        j = { pid: rndTok(8), tok: rndTok(12), n, t: Date.now() }; this.joined.push(j);
       }
-      return json({ ok: true, pid: j.pid, tok: j.tok, n: j.n });
+      if (face) { await this.ctx.storage.put("face:" + j.pid, face); j.f = Date.now(); await this.faceToTeam(j, true); }
+      await this.save("joined");
+      return json({ ok: true, pid: j.pid, tok: j.tok, n: j.n, f: j.f || 0 });
+    }
+    // 🤳 selfie d'un inscrit (QR code unique)
+    if (path === "/face" && method === "GET") {
+      const j = this.joined.find((x) => x.pid === url.searchParams.get("p"));
+      const data = j && j.f ? await this.ctx.storage.get("face:" + j.pid) : null;
+      if (!data) return new Response("", { status: 404 });
+      const bin = Uint8Array.from(atob(data.split(",")[1] || ""), (c) => c.charCodeAt(0));
+      return new Response(bin, { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=604800" } });
+    }
+    if (path === "/selfie" && method === "POST") { // changer son selfie depuis son téléphone
+      const j = this.joined.find((x) => x.pid === body.pid && x.tok === body.tok);
+      const face = String(body.face || "");
+      if (!j) return json({ error: "inscription introuvable" }, 404);
+      if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(face) || face.length > 122000) return json({ error: "Photo invalide ou trop lourde : reprenez-la" }, 400);
+      await this.ctx.storage.put("face:" + j.pid, face); j.f = Date.now(); await this.faceToTeam(j, true);
+      await this.save("joined");
+      return json({ ok: true, f: j.f });
     }
     if (path === "/me" && method === "GET") {
       const j = this.joined.find((x) => x.pid === url.searchParams.get("pid") && x.tok === url.searchParams.get("tok"));
       if (!j) return json({ error: "inscription introuvable" }, 404);
       const t = this.setup.teams.find((x) => x.members.some((m) => normN(m) === normN(j.n)));
       const cap = t ? this.capOf(t) : "", isCap = !!t && normN(cap) === normN(j.n);
-      return json({ pub: this.pub(), me: { n: j.n, team: t ? { id: t.id, name: t.name, members: t.members, cap } : null, code: isCap ? t.code : null } });
+      if (t && j.f) await this.faceToTeam(j, false);
+      return json({ pub: this.pub(), me: { n: j.n, f: j.f || 0, team: t ? { id: t.id, name: t.name, members: t.members, cap } : null, code: isCap ? t.code : null } });
     }
     if (path === "/joinctl" && method === "POST") {
       if (who !== "anim") return json({ error: "non autorisé" }, 401);
       if (typeof body.open === "boolean") { this.setup.joinOpen = body.open; if (body.open && !this.setup.joinCode) this.setup.joinCode = rndTok(5); }
-      if (body.clear) this.joined = [];
-      if (body.del) this.joined = this.joined.filter((j) => j.pid !== body.del);
+      if (body.clear) { for (const j of this.joined) if (j.f) await this.ctx.storage.delete("face:" + j.pid); this.joined = []; }
+      if (body.del) { await this.ctx.storage.delete("face:" + body.del); this.joined = this.joined.filter((j) => j.pid !== body.del); }
       if (body.add) { const n = clip(String(body.add).replace(/\s+/g, " ").trim(), 60); if (normN(n).length >= 2 && !this.joined.some((x) => normN(x.n) === normN(n))) this.joined.push({ pid: rndTok(8), tok: rndTok(12), n, t: Date.now() }); }
       await this.save("setup", "joined");
       return json({ ok: true });
@@ -780,7 +811,7 @@ export class Soiree extends DurableObject {
         adjust: this.adjust,
         doubts: this.setup.manches.map((_, i) => this.doubtCount(i)),
         played: this.played,
-        joined: this.joined.map((j) => ({ pid: j.pid, n: j.n })),
+        joined: this.joined.map((j) => ({ pid: j.pid, n: j.n, f: j.f || 0 })),
         // 📝 réponses en direct de la manche en cours, déjà jugées (pour la tablette de l'animateur)
         live: (() => {
           const g = this.game, cur = this.setup.manches[g.m];
@@ -853,6 +884,7 @@ export class Soiree extends DurableObject {
             members: (Array.isArray(t.members) ? t.members : []).slice(0, 40).map((x) => clip(x, 80)).filter(Boolean),
             cap: clip(t.cap, 80) || undefined,
           }));
+          for (const j of this.joined) if (j.f) await this.faceToTeam(j, false); // 🤳 chacun pour soi : le selfie devient la photo
         }
         if (Array.isArray(s.manches)) {
           this.setup.manches = cleanManches(s.manches);
@@ -1214,7 +1246,7 @@ export class Soiree extends DurableObject {
       if (who !== "anim") return json({ error: "non autorisé" }, 401);
       this.game = defaultGame();
       this.answers = {}; this.results = {}; this.adjust = {};
-      if (body.mode === "soiree") { this.setup.teams = []; this.joined = []; this.setup.joinOpen = false; await this.save("joined"); }
+      if (body.mode === "soiree") { for (const j of this.joined) if (j.f) await this.ctx.storage.delete("face:" + j.pid); this.setup.teams = []; this.joined = []; this.setup.joinOpen = false; await this.save("joined"); }
       // 📸 nouvelle partie = nouvelles photos d'équipe (les anciennes sont effacées)
       for (const c of Object.keys(this.photos)) await this.ctx.storage.delete("photo:" + c);
       this.photos = {};
