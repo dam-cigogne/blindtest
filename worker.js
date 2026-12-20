@@ -11,7 +11,7 @@ const json = (o, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-const APP_V = "2026-12-20-22h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
+const APP_V = "2026-12-21-00h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
 const defaultSetup = () => ({
   name: "Blind test",
   codes: { anim: null, dj: null },
@@ -164,6 +164,15 @@ export default {
       return Response.redirect(url.origin + "/?r=screen" + (essai ? "&essai=1" : ""), 302);
     }
     if (url.pathname === "/api/preview") return preview(url);
+    if (url.pathname === "/api/tts") { // 🗣 lecture des questions du quiz (voix française), mise en cache
+      const q = String(url.searchParams.get("q") || "").slice(0, 200);
+      if (!q) return new Response("", { status: 400 });
+      try {
+        const r = await fetch("https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=fr&q=" + encodeURIComponent(q), { headers: { "user-agent": "Mozilla/5.0", referer: "https://translate.google.com/" }, cf: { cacheTtl: 86400, cacheEverything: true } });
+        if (!r.ok) return new Response("", { status: 502 });
+        return new Response(r.body, { headers: { "content-type": "audio/mpeg", "cache-control": "public, max-age=86400" } });
+      } catch (e) { return new Response("", { status: 502 }); }
+    }
     if (url.pathname === "/api/audio") return audio(request, url);
     if (url.pathname === "/api/dzpl") return dzPlaylists(url);
     if (url.pathname.startsWith("/api/internal")) return new Response("introuvable", { status: 404 });
