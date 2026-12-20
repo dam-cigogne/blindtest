@@ -600,7 +600,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-12-21-00h";
+const APP_V = "2026-12-21-01h";
 // 🔍 Pas de zoom involontaire (pincement à deux doigts, double toucher, champ de saisie) ; si l'écran est quand même zoomé, il revient à la normale
 (function () {
   // si l'écran est déjà zoomé, on laisse pincer pour pouvoir le rétrécir
@@ -2644,7 +2644,7 @@ function packGen(o) {
   const used = new Set(), cnt = {};
   return order.slice(0, o.n).map((th, i) => {
     cnt[th.id] = (cnt[th.id] || 0) + 1;
-    const songs = lvPick(poolOf(th), o.k, used, o.lvl || 0); songs.forEach((x) => used.add(sKey(x)));
+    const songs = qzIf(th, lvPick(poolOf(th), o.k, used, o.lvl || 0)); songs.forEach((x) => used.add(sKey(x)));
     const fin = o.fin && i === o.n - 1 && o.n > 1;
     return { title: (fin ? "Finale – " : "") + th.title + (cnt[th.id] > 1 ? " (" + cnt[th.id] + ")" : ""), mult: fin ? 2 : 1, label2: th.label2, theme: th.id, lvl: o.lvl || 0, songs };
   });
@@ -2663,7 +2663,7 @@ function packMaker(v) {
       const i = Number(b.dataset.pkr), m = res[i], ex = new Set();
       res.forEach((x, j) => { if (j !== i) x.songs.forEach((y) => ex.add(sKey(y))); });
       m.songs.forEach((y) => ex.add(sKey(y)));
-      const th = LIB.themes.find((t) => t.id === m.theme); const got = lvPick(poolOf(th), P.k, ex, P.lvl || 0);
+      const th = LIB.themes.find((t) => t.id === m.theme); const got = qzIf(th, lvPick(poolOf(th), P.k, ex, P.lvl || 0));
       if (got.length < P.k) return toast("Plus assez d'autres morceaux dans ce style");
       m.songs = got; b.closest(".pkm").querySelector(".small").innerHTML = got.map((x) => esc(x.t) + " – " + esc(x.a)).join(" · ");
     }));
@@ -2753,7 +2753,7 @@ function kidsManches() {
 // Packs thématiques : [style, titre, ×points]
 function themePack(spec, lvl) {
   const ex = new Set(), th = (id) => LIB.themes.find((t) => t.id === id);
-  return spec.filter(([id]) => th(id)).map(([id, title, mult]) => { const got = lvPick(poolOf(th(id)), 5, ex, lvl || 0); got.forEach((x) => ex.add(sKey(x))); return { title, mult: mult || 1, label2: th(id).label2, theme: id, lvl: lvl || 0, songs: got }; });
+  return spec.filter(([id]) => th(id)).map(([id, title, mult]) => { const got = qzIf(th(id), lvPick(poolOf(th(id)), 5, ex, lvl || 0)); got.forEach((x) => ex.add(sKey(x))); return { title, mult: mult || 1, label2: th(id).label2, theme: id, lvl: lvl || 0, songs: got }; });
 }
 const PACKS = {
   expert: { name: "💀 Pack expert (hyper dur)", desc: "6 manches de 5 au niveau 💀 Hyper dur (morceaux pointus, extraits de 4 s pris au hasard) : Expert, Chanson française classique, Disco & Funk, Séries TV, Jeux vidéo, finale Expert ×2.", lvl: 4, chrono: null,
@@ -4269,7 +4269,23 @@ async function dzTracks(id) {
 }
 async function drawSongs(m, n, exclude) {
   if (isDz(m.theme)) { const got = pickFrom(await dzTracks(m.theme.slice(3)), n, exclude); return m.lvl ? lvApply(got, m.lvl) : got; }
-  return pickSongs(m.theme, n, exclude, m.lvl || 0);
+  const got = pickSongs(m.theme, n, exclude, m.lvl || 0);
+  return qzIf(LIB.themes.find((t) => t.id === m.theme), got);
+}
+const qzIf = (th, l) => (th && th.quiz ? qzMix(l) : l);
+// ❓ Quiz équitable : un mélange de questions à 4 choix, à 2 choix et à réponse libre (réglable dans Son & écrans)
+function qzMix(list) {
+  const st = (S.draft || (S.data && S.data.setup) || {}), on = !st.qzSnd || st.qzSnd.mix !== false;
+  const out = list.map((x) => Object.assign({}, x, { ch: x.ch ? x.ch.slice() : undefined }));
+  if (!on) return out;
+  const fm = qzShuffle(out.map((_, i) => ["4", "2", "libre"][i % 3]));
+  out.forEach((x, i) => {
+    if (!x.ch || x.ch.length < 3) return; // pas de mauvaises réponses prévues : réponse libre
+    const w = x.ch.filter((c) => c !== x.a);
+    if (fm[i] === "2") x.ch = qzShuffle([x.a, w[Math.floor(Math.random() * w.length)]]);
+    else if (fm[i] === "libre") delete x.ch;
+  });
+  return out;
 }
 const reusedMsg = () => (pickFrom.reused ? " (" + plural(pickFrom.reused, "morceau déjà joué", "morceaux déjà joués") + " : plus assez de nouveaux)" : "");
 // Choisir une playlist Deezer comme source de morceaux
@@ -5077,6 +5093,7 @@ function tabReglages(v) {
     '<div class="card keep" id="sndCard"><h3>🔈 Son</h3><label class="row"><input type="checkbox" id="rSS" style="width:auto"' + (st.soundScreen ? " checked" : "") + '><span style="flex:1">📺 <b>Le son sort de l\'écran géant</b> (extraits, bruitages, ambiance) : par le câble HDMI du dongle TV ou de l\'ordinateur, vers le vidéoprojecteur ou la télé.</span></label><p class="muted small">Plus besoin de brancher un téléphone à la sono : tous les téléphones deviennent des télécommandes. Sinon, le son sort du téléphone coché « 📻 Les sons sortent de CE téléphone ». Sur un ordinateur ou le navigateur du vidéoprojecteur, cliquez une fois sur l\'écran géant pour autoriser le son (l\'appli TV n\'en a pas besoin).</p></div>' +
     '<div class="card keep"><h3>❓ Quiz : sons et temps</h3><label class="row"><input type="checkbox" id="rQM" style="width:auto"' + ((st.qzSnd || {}).music !== false ? " checked" : "") + '><span style="flex:1">🎶 <b>Petit son à chaque question</b> et ⏰ suspense dans les 7 dernières secondes</span></label><label class="row"><input type="checkbox" id="rQR" style="width:auto"' + ((st.qzSnd || {}).read !== false ? " checked" : "") + '><span style="flex:1">🗣 <b>Lire la question à voix haute</b> (avec les choix A, B, C, D)</span></label><p class="muted small">Le son sort du même appareil que la musique (sono, écran géant ou téléphones à distance).</p>' +
       '<label class="row"><input type="checkbox" id="rQH" style="width:auto"' + (qzHere() ? " checked" : "") + '><span style="flex:1">📱 <b>Lire et sonner aussi sur CE téléphone</b> (pratique quand vous jouez seul ou sans écran)</span></label>' +
+      '<label class="row"><input type="checkbox" id="rQX" style="width:auto"' + ((st.qzSnd || {}).mix !== false ? " checked" : "") + '><span style="flex:1">🔀 <b>Mélanger les formats</b> : questions à 4 choix, à 2 choix et à réponse libre (pour les prochaines manches tirées)</span></label>' +
       '<label class="row" style="align-items:center"><span style="flex:1">⏱ <b>Temps pour répondre</b> à chaque question</span><select id="rQS" style="width:auto">' + [[0, "Selon la question (≈ 20 s)"], [10, "10 s"], [15, "15 s"], [20, "20 s"], [30, "30 s"], [45, "45 s"], [60, "1 min"], [90, "1 min 30"]].map(([x, l]) => '<option value="' + x + '"' + (x === (Number((st.qzSnd || {}).sec) || 0) ? " selected" : "") + ">" + l + "</option>").join("") + "</select></label></div>" +
     '<div class="card keep"><h3>🎨 Apparence</h3><p class="muted small">Les couleurs de l\'appli, pour tous les téléphones et l\'écran géant.</p><div class="thm">' +
       [["neon", "🌃 Néon soirée"], ["classic", "✨ Classique"], ["noel", "🎄 Noël"]].map(([k, l]) => '<button data-thm="' + k + '"' + ((st.theme || "neon") === k ? ' class="on"' : "") + ">" + l + "</button>").join("") + "</div></div>" +
@@ -5107,7 +5124,8 @@ function tabReglages(v) {
   $("#rSpd").onchange = (e) => { st.speed = e.target.checked; partialSave({ speed: st.speed }); };
   $("#rJk").onchange = (e) => { st.jokers = e.target.checked; partialSave({ jokers: st.jokers }); };
   bindRemote(st, v, partialSave);
-  const qzs = () => { st.qzSnd = { music: $("#rQM").checked, read: $("#rQR").checked, sec: Number($("#rQS").value) || 0 }; partialSave({ qzSnd: st.qzSnd }); };
+  const qzs = () => { st.qzSnd = { music: $("#rQM").checked, read: $("#rQR").checked, sec: Number($("#rQS").value) || 0, mix: $("#rQX").checked }; partialSave({ qzSnd: st.qzSnd }); };
+  $("#rQX").onchange = () => { qzs(); toast($("#rQX").checked ? "🔀 Prochaines manches quiz : 4 choix, 2 choix et réponse libre mélangés" : "Questions tirées telles quelles"); };
   $("#rQM").onchange = qzs; $("#rQR").onchange = qzs; $("#rQS").onchange = () => { qzs(); toast(Number($("#rQS").value) ? "⏱ " + $("#rQS").value + " s pour chaque question" : "⏱ Temps propre à chaque question"); };
   $("#rQH").onchange = (e) => qzHereSet(e.target.checked);
   $$("[data-thm]", v).forEach((b) => (b.onclick = () => { st.theme = b.dataset.thm; applyTheme(st.theme); partialSave({ theme: st.theme }); $$("[data-thm]", v).forEach((x) => x.classList.toggle("on", x === b)); }));

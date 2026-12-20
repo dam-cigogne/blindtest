@@ -11,7 +11,7 @@ const json = (o, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-const APP_V = "2026-12-21-00h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
+const APP_V = "2026-12-21-01h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
 const defaultSetup = () => ({
   name: "Blind test",
   codes: { anim: null, dj: null },
@@ -926,7 +926,7 @@ export class Soiree extends DurableObject {
       if (typeof s.soundScreen === "boolean") this.setup.soundScreen = s.soundScreen;
       if (typeof s.phScr === "boolean") this.setup.phScr = s.phScr;
       if (["neon", "classic", "noel"].includes(s.theme)) this.setup.theme = s.theme;
-      if (s.qzSnd && typeof s.qzSnd === "object") this.setup.qzSnd = { music: s.qzSnd.music !== false, read: s.qzSnd.read !== false, sec: Math.max(0, Math.min(120, Number(s.qzSnd.sec) || 0)) || undefined };
+      if (s.qzSnd && typeof s.qzSnd === "object") this.setup.qzSnd = { music: s.qzSnd.music !== false, read: s.qzSnd.read !== false, sec: Math.max(0, Math.min(120, Number(s.qzSnd.sec) || 0)) || undefined, mix: s.qzSnd.mix !== false };
       if (["one", "all", "remote"].includes(s.sndMode)) this.setup.sndMode = s.sndMode;
       if (Array.isArray(s.remoteIds)) this.setup.remoteIds = s.remoteIds.map(Number).filter((x) => x > 0).slice(0, 60);
       if (typeof s.arbOff === "boolean") this.setup.arbOff = s.arbOff;
