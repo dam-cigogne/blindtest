@@ -11,7 +11,7 @@ const json = (o, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-const APP_V = "2026-12-20-10h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
+const APP_V = "2026-12-20-14h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
 const defaultSetup = () => ({
   name: "Blind test",
   codes: { anim: null, dj: null },
@@ -286,6 +286,39 @@ export class Soiree extends DurableObject {
     if (!t || !j.f || (this.photos[t.code] && !force)) return;
     const data = await this.ctx.storage.get("face:" + j.pid); if (!data) return;
     await this.ctx.storage.put("photo:" + t.code, data); this.photos[t.code] = Date.now(); await this.save("photos");
+  }
+
+  // 📁 Mes parties : chaque partie est gardée entière (réglages, équipes, réponses, scores, photos, inscrits et selfies)
+  hasContent() { return this.setup.teams.length > 0 || this.game.status !== "setup" || Object.keys(this.answers).length > 0 || this.joined.length > 0; }
+  async archDelBlobs(id) {
+    for (const p of ["aph:" + id + ":", "afa:" + id + ":"]) { const m = await this.ctx.storage.list({ prefix: p }); if (m.size) await this.ctx.storage.delete([...m.keys()]); }
+  }
+  async archiveCurrent(name) {
+    if (!this.hasContent()) return null;
+    const idx = (await this.ctx.storage.get("archIndex")) || [];
+    let id = this.setup.archId && idx.some((x) => x.id === this.setup.archId) ? this.setup.archId : null;
+    if (!id) { if (idx.length >= 40) throw new Error("40 parties gardées au maximum : supprimez-en une dans 📁 Mes parties"); id = "a" + Date.now().toString(36); }
+    const { codes, aides, archId, loadedFrom, ...rest } = this.setup;
+    await this.archDelBlobs(id);
+    for (const c of Object.keys(this.photos)) { const d = await this.ctx.storage.get("photo:" + c); if (d) await this.ctx.storage.put("aph:" + id + ":" + c, d); }
+    for (const j of this.joined) if (j.f) { const d = await this.ctx.storage.get("face:" + j.pid); if (d) await this.ctx.storage.put("afa:" + id + ":" + j.pid, d); }
+    await this.ctx.storage.put("arch:" + id, JSON.parse(JSON.stringify({ setup: rest, game: this.game, answers: this.answers, results: this.results, adjust: this.adjust, photos: this.photos, joined: this.joined })));
+    const old = idx.find((x) => x.id === id), rk = this.game.status !== "setup" ? this.ranking() : [];
+    const info = {
+      id, name: clip(name, 60).trim() || (old && old.name) || (this.setup.name || "Partie") + " – " + new Date().toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Europe/Paris" }),
+      at: Date.now(), created: (old && old.created) || Date.now(), teams: this.setup.teams.length, players: this.joined.length || this.setup.teams.reduce((a, t) => a + t.members.length, 0),
+      status: this.game.status, done: (this.game.states || []).filter((x) => x === "published").length, manches: this.setup.manches.length,
+      winner: rk.length && rk[0].total > 0 ? rk.filter((x) => x.rank === 1).map((x) => x.name).join(" et ") : "", photos: Object.keys(this.photos).length,
+    };
+    const i = idx.findIndex((x) => x.id === id); if (i >= 0) idx.splice(i, 1);
+    idx.unshift(info); await this.ctx.storage.put("archIndex", idx);
+    this.setup.archId = id;
+    return id;
+  }
+  async clearLive() { // efface photos et selfies de la partie actuelle (déjà rangés dans 📁 Mes parties)
+    for (const c of Object.keys(this.photos)) await this.ctx.storage.delete("photo:" + c);
+    for (const j of this.joined) if (j.f) await this.ctx.storage.delete("face:" + j.pid);
+    this.photos = {}; this.joined = [];
   }
 
   // 👑 capitaine d'une équipe : choisi par l'animateur, sinon le 1er membre inscrit par QR code, sinon le 1er membre
@@ -1111,6 +1144,58 @@ export class Soiree extends DurableObject {
     }
 
     // ---- parties enregistrées
+    // ---- 📁 Mes parties
+    if (path === "/arch" && method === "GET") {
+      if (who !== "anim") return json({ error: "non autorisé" }, 401);
+      return json({ list: (await this.ctx.storage.get("archIndex")) || [], current: this.setup.archId || null });
+    }
+    if (path === "/arch/new" && method === "POST") {
+      if (who !== "anim") return json({ error: "non autorisé" }, 401);
+      let id; try { id = await this.archiveCurrent(body.name); } catch (e) { return json({ error: e.message }, 409); }
+      const keepT = !!body.keepTeams, T = this.setup.teams;
+      await this.clearLive();
+      this.game = defaultGame(); this.answers = {}; this.results = {}; this.adjust = {};
+      this.setup.teams = keepT ? T.map((t) => ({ ...t })) : [];
+      this.setup.joinOpen = false; delete this.setup.archId; delete this.setup.loadedFrom;
+      if (body.newName) this.setup.name = clip(body.newName, 60);
+      await this.save("game", "answers", "results", "adjust", "setup", "photos", "joined");
+      return json({ ok: true, archived: id });
+    }
+    if (path === "/arch/open" && method === "POST") {
+      if (who !== "anim") return json({ error: "non autorisé" }, 401);
+      const snap = await this.ctx.storage.get("arch:" + body.id);
+      if (!snap) return json({ error: "partie introuvable" }, 404);
+      if (this.setup.archId !== body.id) { try { await this.archiveCurrent(); } catch (e) { return json({ error: e.message }, 409); } }
+      await this.clearLive();
+      const { codes, aides } = this.setup;
+      this.setup = { ...defaultSetup(), ...snap.setup, codes, aides, archId: body.id };
+      this.game = snap.game || defaultGame(); this.answers = snap.answers || {}; this.results = snap.results || {}; this.adjust = snap.adjust || {};
+      this.joined = snap.joined || []; this.photos = {};
+      for (const c of Object.keys(snap.photos || {})) { const d = await this.ctx.storage.get("aph:" + body.id + ":" + c); if (d) { await this.ctx.storage.put("photo:" + c, d); this.photos[c] = snap.photos[c]; } }
+      for (const j of this.joined) if (j.f) { const d = await this.ctx.storage.get("afa:" + body.id + ":" + j.pid); if (d) await this.ctx.storage.put("face:" + j.pid, d); else delete j.f; }
+      await this.save("game", "answers", "results", "adjust", "setup", "photos", "joined");
+      return json({ ok: true });
+    }
+    if (path === "/arch/save" && method === "POST") { // ranger la partie actuelle sans repartir à zéro (ou la renommer)
+      if (who !== "anim") return json({ error: "non autorisé" }, 401);
+      let id; try { id = await this.archiveCurrent(body.name); } catch (e) { return json({ error: e.message }, 409); }
+      await this.save("setup");
+      return json({ ok: true, id });
+    }
+    if (path === "/arch/rename" && method === "POST") {
+      if (who !== "anim") return json({ error: "non autorisé" }, 401);
+      const idx = (await this.ctx.storage.get("archIndex")) || [], x = idx.find((y) => y.id === body.id);
+      if (x) { x.name = clip(body.name, 60).trim() || x.name; await this.ctx.storage.put("archIndex", idx); }
+      return json({ ok: true });
+    }
+    if (path === "/arch/delete" && method === "POST") {
+      if (who !== "anim") return json({ error: "non autorisé" }, 401);
+      const idx = ((await this.ctx.storage.get("archIndex")) || []).filter((x) => x.id !== body.id);
+      await this.archDelBlobs(body.id); await this.ctx.storage.delete("arch:" + body.id); await this.ctx.storage.put("archIndex", idx);
+      if (this.setup.archId === body.id) { delete this.setup.archId; await this.save("setup"); }
+      return json({ ok: true });
+    }
+
     if (path === "/saves" && method === "GET") {
       if (who !== "anim") return json({ error: "non autorisé" }, 401);
       const idx = (await this.ctx.storage.get("savesIndex")) || [];
