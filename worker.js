@@ -11,7 +11,7 @@ const json = (o, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-const APP_V = "2026-12-20-21h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
+const APP_V = "2026-12-20-22h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
 const defaultSetup = () => ({
   name: "Blind test",
   codes: { anim: null, dj: null },
@@ -340,6 +340,8 @@ export class Soiree extends DurableObject {
     return any;
   }
 
+  isRobotTeam(t) { if (!t.members.length || !this.joined.some((j) => j.fake)) return false; const f = new Set(this.joined.filter((j) => j.fake).map((j) => normN(j.n))); return t.members.every((m) => f.has(normN(m))); }
+
   // 👑 capitaine d'une équipe : choisi par l'animateur, sinon le 1er membre inscrit par QR code, sinon le 1er membre
   capOf(t) {
     if (!t || !t.members.length) return "";
@@ -494,7 +496,7 @@ export class Soiree extends DurableObject {
       // 🧑‍⚖️ arbitres de la soirée (prénoms), annoncés dans les règles ; vide = l'animateur corrige seul
       arbs: setup.arbOff ? [] : this.aidesList().map((a) => a.n),
       // joined = l'équipe a scanné son QR code ; named = elle a choisi son nom (prête)
-      teams: setup.teams.map((t) => ({ id: t.id, name: t.name, members: t.members, joined: !!this.seen[t.code], ph: this.photos[t.code] || 0, named: setup.teamNames === false || !/^Équipe \d+$/.test(t.name) })),
+      teams: setup.teams.map((t) => ({ id: t.id, name: t.name, members: t.members, joined: !!this.seen[t.code] || this.isRobotTeam(t), ph: this.photos[t.code] || 0, named: setup.teamNames === false || !/^Équipe \d+$/.test(t.name) })),
       status: game.status,
       runId: game.runId || 0,
       m: game.m,
@@ -509,10 +511,11 @@ export class Soiree extends DurableObject {
       speed: game.status === "setup" ? !!setup.speed : !!game.speed, jokers: game.status === "setup" ? !!setup.jokers : !!game.jokers,
       // ✋ « On est prêts » : ouvert au début de chaque manche, avant le 1er extrait
       readyOpen: game.status === "running" && (game.states || [])[game.m] === "open" && game.k === 0 && !game.started,
-      ready: game.status === "running" ? Object.keys(((game.ready || {})[game.m]) || {}).map(Number) : [],
+      ready: game.status === "running" ? [...new Set(Object.keys(((game.ready || {})[game.m]) || {}).map(Number).concat(setup.teams.filter((t) => this.isRobotTeam(t)).map((t) => t.id)))] : [], // 🤖 toujours prêts
       jkFeed: game.jkFeed && Date.now() - game.jkFeed.at < 12000 ? game.jkFeed : null,
       stats: game.showStats && game.status === "finished" ? this.stats() : null,
       showRules: !!game.showRules,
+      capMode: this.joined.length > 0, // 📲 inscription par QR code unique : capitaines
       rulesY: game.rulesY || 0,
       // équipes à l'écran : toutes, ou une par une (pour appeler chaque personne)
       showTeams: game.showTeams ? (game.showTeams === true ? { mode: "all", i: 0 } : game.showTeams) : null,
@@ -1013,7 +1016,7 @@ export class Soiree extends DurableObject {
         g.status = "finished";
       } else if (act === "showRules") {
         g.showRules = !!body.show;
-        g.rulesY = Math.max(0, Math.min(20, Number(body.y) || 0)); // défilement des règles sur l'écran géant (piloté par l'animateur)
+        g.rulesY = Math.max(0, Math.min(20, Number(body.y) || 0)); // n° de la diapo des règles sur l'écran géant (piloté par l'animateur)
         if (g.showRules) { g.showTeams = false; g.showQr = null; }
       } else if (act === "cut") {
         g.cutAt = Date.now(); // demande à la sono du DJ de couper la musique
