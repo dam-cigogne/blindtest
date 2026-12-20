@@ -2848,7 +2848,7 @@ const autoSec = () => Number(LS.get("bt_auto", 0)) || 0;
 function autoHtml() {
   const v = autoSec();
   return '<div class="row autor" style="margin:6px 0;align-items:center"><span class="small"><b>⏩ Enchaînement auto</b></span><select id="aAuto" style="width:auto;flex:1">' +
-    [[0, "Non, je passe à la main"], [3, "Oui, 3 s de pause"], [5, "Oui, 5 s de pause"], [10, "Oui, 10 s de pause"], [15, "Oui, 15 s de pause"], [30, "Oui, 30 s de pause"]].map(([x, l]) => '<option value="' + x + '"' + (x === v ? " selected" : "") + ">" + l + "</option>").join("") + "</select></div>" +
+    [[0, "Non, c'est moi qui lance le morceau suivant"], [3, "Oui, 3 s de pause"], [5, "Oui, 5 s de pause"], [10, "Oui, 10 s de pause"], [15, "Oui, 15 s de pause"], [30, "Oui, 30 s de pause"]].map(([x, l]) => '<option value="' + x + '"' + (x === v ? " selected" : "") + ">" + l + "</option>").join("") + "</select></div>" +
     (v ? '<p class="muted small" style="margin:0 0 6px">Lancez le 1er avec le bouton vert : ensuite tout s\'enchaîne seul, chrono puis ' + v + " s de pause, jusqu'au dernier. Vous pouvez répondre dans ✍️ Mes réponses pendant ce temps.</p>" : "");
 }
 function autoLeft() {
