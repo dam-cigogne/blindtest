@@ -11,7 +11,7 @@ const json = (o, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-const APP_V = "2026-12-20-20h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
+const APP_V = "2026-12-20-21h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
 const defaultSetup = () => ({
   name: "Blind test",
   codes: { anim: null, dj: null },
@@ -1185,6 +1185,7 @@ export class Soiree extends DurableObject {
       this.game = defaultGame(); this.answers = {}; this.results = {}; this.adjust = {};
       this.setup.teams = keepT ? T.map((t) => ({ ...t })) : [];
       if (body.clearManches) this.setup.manches = [];
+      this.setup.mLock = false; this.setup.teamsLocked = false; // nouvelle partie : rien n'est verrouillé
       this.setup.joinOpen = false; delete this.setup.archId; delete this.setup.loadedFrom;
       if (body.newName) this.setup.name = clip(body.newName, 60);
       await this.save("game", "answers", "results", "adjust", "setup", "photos", "joined");
