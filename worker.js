@@ -11,7 +11,7 @@ const json = (o, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-const APP_V = "2026-12-04-08h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
+const APP_V = "2026-12-20-10h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
 const defaultSetup = () => ({
   name: "Blind test",
   codes: { anim: null, dj: null },
@@ -199,6 +199,9 @@ export default {
 };
 
 const clip = (s, n) => String(s == null ? "" : s).slice(0, n);
+// 📲 nom comparé sans accents ni majuscules (inscription par QR code unique)
+const normN = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const rndTok = (n) => { const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let o = ""; const b = new Uint8Array(n); crypto.getRandomValues(b); for (const x of b) o += A[x % A.length]; return o; };
 const cleanPv = (p) => (p && (p.s === "it" || p.s === "dz") && /^\d{1,15}$/.test(String(p.id)) ? { s: p.s, id: String(p.id), t: clip(p.t, 100), a: clip(p.a, 100) } : undefined);
 const cleanList = (a) => (Array.isArray(a) ? a.map((x) => clip(x, 80)).filter(Boolean).slice(0, 12) : []);
 
@@ -230,7 +233,8 @@ export class Soiree extends DurableObject {
     this.ctx = ctx;
     this.env = env;
     this.ready = ctx.blockConcurrencyWhile(async () => {
-      const d = await ctx.storage.get(["setup", "game", "answers", "results", "adjust", "played", "seen", "photos", "podbg"]);
+      const d = await ctx.storage.get(["setup", "game", "answers", "results", "adjust", "played", "seen", "photos", "podbg", "joined"]);
+      this.joined = d.get("joined") || []; // 📲 joueurs inscrits avec le QR code unique : { pid, tok, n, t }
       this.podbg = d.get("podbg") || null; // image de fond du podium choisie par l'animateur : { v, n } (n morceaux)
       this.photos = d.get("photos") || {}; // photo d'équipe : clé = code d'équipe, valeur = version
       this.seen = d.get("seen") || {}; // équipes qui ont déjà ouvert leur QR code (clé = code d'équipe)
@@ -274,6 +278,13 @@ export class Soiree extends DurableObject {
       return t && String(t.code).toUpperCase() === code.toUpperCase() ? "team" : null;
     }
     return null;
+  }
+
+  // 👑 capitaine d'une équipe : choisi par l'animateur, sinon le 1er membre inscrit par QR code, sinon le 1er membre
+  capOf(t) {
+    if (!t || !t.members.length) return "";
+    if (t.cap && t.members.some((m) => normN(m) === normN(t.cap))) return t.members.find((m) => normN(m) === normN(t.cap));
+    return t.members.find((m) => this.joined.some((j) => normN(j.n) === normN(m))) || t.members[0];
   }
 
   // 🧑‍⚖️ arbitres (l'ancien « code assistant » unique compte comme un arbitre pour toutes les équipes)
@@ -447,6 +458,7 @@ export class Soiree extends DurableObject {
       showTeams: game.showTeams ? (game.showTeams === true ? { mode: "all", i: 0 } : game.showTeams) : null,
       cutAt: game.cutAt || 0,
       // QR codes affichés sur l'écran géant (seulement quand l'animateur le demande)
+      join: setup.joinOpen && setup.joinCode && game.status !== "running" ? { jc: setup.joinCode, n: this.joined.length, names: this.joined.slice(-90).map((j) => j.n) } : null,
       showQr: game.showQr ? {
         mode: game.showQr.mode, i: game.showQr.i || 0,
         teams: setup.teams.map((t) => ({ id: t.id, name: t.name, code: t.code, url: (setup.baseUrl || this.origin || "") + "/?t=" + t.id + "&c=" + encodeURIComponent(t.code) + (this.essai ? "&essai=1" : "") })),
@@ -525,6 +537,36 @@ export class Soiree extends DurableObject {
       const sg = this.setup.manches[m] && this.setup.manches[m].songs[k];
       if (!sg || sg.qz) return json({ error: "non" }, 404);
       return json({ t: sg.t, a: sg.a, pv: sg.pv || null });
+    }
+
+    // ---- 📲 inscription avec le QR code unique (public, protégé par le code d'inscription)
+    if (path === "/join" && method === "POST") {
+      const st = this.setup;
+      if (!st.joinOpen || !st.joinCode || String(body.jc || "").toUpperCase() !== st.joinCode) return json({ error: "Les inscriptions sont fermées : demandez à l'animateur" }, 403);
+      const n = clip(String(body.n || "").replace(/\s+/g, " ").trim(), 60);
+      if (normN(n).length < 2) return json({ error: "Tapez votre prénom et votre nom" }, 400);
+      let j = this.joined.find((x) => normN(x.n) === normN(n)); // même prénom + nom = on retrouve sa fiche
+      if (!j) {
+        if (this.joined.length >= 300) return json({ error: "Inscriptions complètes" }, 400);
+        j = { pid: rndTok(8), tok: rndTok(12), n, t: Date.now() }; this.joined.push(j); await this.save("joined");
+      }
+      return json({ ok: true, pid: j.pid, tok: j.tok, n: j.n });
+    }
+    if (path === "/me" && method === "GET") {
+      const j = this.joined.find((x) => x.pid === url.searchParams.get("pid") && x.tok === url.searchParams.get("tok"));
+      if (!j) return json({ error: "inscription introuvable" }, 404);
+      const t = this.setup.teams.find((x) => x.members.some((m) => normN(m) === normN(j.n)));
+      const cap = t ? this.capOf(t) : "", isCap = !!t && normN(cap) === normN(j.n);
+      return json({ pub: this.pub(), me: { n: j.n, team: t ? { id: t.id, name: t.name, members: t.members, cap } : null, code: isCap ? t.code : null } });
+    }
+    if (path === "/joinctl" && method === "POST") {
+      if (who !== "anim") return json({ error: "non autorisé" }, 401);
+      if (typeof body.open === "boolean") { this.setup.joinOpen = body.open; if (body.open && !this.setup.joinCode) this.setup.joinCode = rndTok(5); }
+      if (body.clear) this.joined = [];
+      if (body.del) this.joined = this.joined.filter((j) => j.pid !== body.del);
+      if (body.add) { const n = clip(String(body.add).replace(/\s+/g, " ").trim(), 60); if (normN(n).length >= 2 && !this.joined.some((x) => normN(x.n) === normN(n))) this.joined.push({ pid: rndTok(8), tok: rndTok(12), n, t: Date.now() }); }
+      await this.save("setup", "joined");
+      return json({ ok: true });
     }
 
     if (path === "/login" && method === "POST") {
@@ -738,6 +780,7 @@ export class Soiree extends DurableObject {
         adjust: this.adjust,
         doubts: this.setup.manches.map((_, i) => this.doubtCount(i)),
         played: this.played,
+        joined: this.joined.map((j) => ({ pid: j.pid, n: j.n })),
         // 📝 réponses en direct de la manche en cours, déjà jugées (pour la tablette de l'animateur)
         live: (() => {
           const g = this.game, cur = this.setup.manches[g.m];
@@ -808,6 +851,7 @@ export class Soiree extends DurableObject {
             name: clip(t.name, 40) || "Équipe " + (i + 1),
             code: clip(t.code, 8).toUpperCase() || "AAAA",
             members: (Array.isArray(t.members) ? t.members : []).slice(0, 40).map((x) => clip(x, 80)).filter(Boolean),
+            cap: clip(t.cap, 80) || undefined,
           }));
         }
         if (Array.isArray(s.manches)) {
@@ -1170,7 +1214,7 @@ export class Soiree extends DurableObject {
       if (who !== "anim") return json({ error: "non autorisé" }, 401);
       this.game = defaultGame();
       this.answers = {}; this.results = {}; this.adjust = {};
-      if (body.mode === "soiree") this.setup.teams = [];
+      if (body.mode === "soiree") { this.setup.teams = []; this.joined = []; this.setup.joinOpen = false; await this.save("joined"); }
       // 📸 nouvelle partie = nouvelles photos d'équipe (les anciennes sont effacées)
       for (const c of Object.keys(this.photos)) await this.ctx.storage.delete("photo:" + c);
       this.photos = {};
