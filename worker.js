@@ -11,7 +11,7 @@ const json = (o, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-const APP_V = "2026-12-21-04h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
+const APP_V = "2026-12-21-06h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
 const defaultSetup = () => ({
   name: "Blind test",
   codes: { anim: null, dj: null },
@@ -515,7 +515,7 @@ export class Soiree extends DurableObject {
       // durée de l'extrait : celle réglée pour le morceau en cours, sinon celle par défaut
       extractSec: (() => { const mm = game.status === "running" && setup.manches[game.m], c = mm && mm.songs[game.k]; if (mm && mm.fx === "flash") return 1; const qs = (setup.qzSnd || {}).sec; if (mm && (mm.label2 || "") === "Réponse" && qs) return qs; return (c && c.d) || setup.extractSec; })(),
       extractBase: setup.extractSec,
-      answerSec: (() => { const mm = game.status === "running" && setup.manches[game.m]; return mm && (mm.label2 || "") === "Réponse" && (setup.qzSnd || {}).sec ? 0 : setup.answerSec; })(), // ❓ quiz : tout le temps réglé sert à répondre
+      answerSec: (() => { const mm = game.status === "running" && setup.manches[game.m]; return mm && (mm.label2 || "") === "Réponse" ? 0 : setup.answerSec; })(), // ❓ quiz : le temps de la question sert à répondre (pas de « dernières secondes » en plus)
       showRanking: !!game.showRanking,
       speed: game.status === "setup" ? !!setup.speed : !!game.speed, jokers: game.status === "setup" ? !!setup.jokers : !!game.jokers,
       // ✋ « On est prêts » : ouvert au début de chaque manche, avant le 1er extrait

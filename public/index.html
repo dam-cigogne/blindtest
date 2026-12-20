@@ -339,7 +339,7 @@ body.essai .top{padding-top:10px}
 .pv .pt{flex:1;min-width:0;font-size:14px}.pv .pt b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pv.bad{border-color:var(--ko)}.pv.warn{border-color:#ff9f1a}
 .pvrow{display:flex;gap:8px;align-items:center;padding:7px 0;border-top:1px solid var(--line);font-size:14px}
-.pvrow img{width:40px;height:40px;border-radius:6px;object-fit:cover;flex:none}.pvrow .pt{flex:1;min-width:0}
+.pvrow img{width:40px;height:40px;border-radius:6px;object-fit:cover;flex:none}.pvrow .pt{flex:1;min-width:0}#modal .pvrow{flex-wrap:wrap}#modal .pvrow .pt{flex:1 1 100%}.blurt{filter:blur(7px);user-select:none;-webkit-user-select:none}
 .pvrow .src{font-size:11px;padding:1px 6px;border-radius:6px;background:var(--bg2);border:1px solid var(--line)}
 .srow .pvb{background:none;border:1px solid var(--line);color:var(--tx);border-radius:8px;padding:2px 6px;font-size:15px;margin-top:4px}
 @media print{
@@ -600,7 +600,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-12-21-04h";
+const APP_V = "2026-12-21-06h";
 // 🔍 Pas de zoom involontaire (pincement à deux doigts, double toucher, champ de saisie) ; si l'écran est quand même zoomé, il revient à la normale
 (function () {
   // si l'écran est déjà zoomé, on laisse pincer pour pouvoir le rétrécir
@@ -1579,7 +1579,8 @@ function checkState(st) {
 // Vérifier tous les extraits d'un coup (onReplace : tirer un autre morceau du même style)
 function pvCheckAll(manches, onChange, onReplace, lockedMsg) {
   const close = () => { pvStop(); closeModal(); };
-  const stat = {};
+  const stat = {}, BLR = !!blindTeam(); // 🙈 je joue aussi : titres floutés (pas de triche)
+  const tt = (t, a) => '<span class="' + (BLR ? "blurt" : "") + '">' + esc(t) + ' – <span class="muted">' + esc(a) + "</span></span>";
   let h = '<h3>🔊 Vérifier les extraits</h3><p class="muted small">L\'appli cherche chaque morceau et teste vraiment sa lecture. ✓ = OK · ⚠️ = titre différent, écoutez · ✗ = introuvable ou illisible. ▶ pour écouter, « Changer » pour choisir une autre version' + (onReplace ? ", « 🎲 Autre morceau » pour remplacer par un autre morceau du même style" : "") + '.</p>' + (lockedMsg ? '<div class="lock">' + lockedMsg + "</div>" : "") + '<div id="caSum" class="row" style="align-items:center"></div><div id="caL">';
   manches.forEach((m, i) => { if (isQzM(m)) return; h += '<p style="margin:10px 0 0"><b>Manche ' + (i + 1) + " – " + esc(m.title) + "</b></p>"; m.songs.forEach((s, j) => { h += '<div class="pvrow" id="ca' + i + "_" + j + '"></div>'; }); });
   h += '</div><div class="row end"><button class="btn ghost" id="caX">Fermer</button></div>';
@@ -1588,20 +1589,20 @@ function pvCheckAll(manches, onChange, onReplace, lockedMsg) {
     const v = Object.values(stat), ok = v.filter((x) => x === "ok").length, w = v.filter((x) => x === "warn").length, b = v.filter((x) => x === "bad").length;
     if (!busy) saveCheck(manches, ok, w, b);
     S2.innerHTML = '<b style="flex:1">' + ok + " ✓ · " + w + " ⚠️ · " + b + " ✗" + (busy ? " · recherche…" : b ? "" : " 👍") + "</b>" +
-      (!busy && b && onReplace ? '<button class="btn sm" id="caAuto">🎲 Remplacer tous les ✗</button>' : "");
+      (!busy && (b || w) && onReplace ? '<button class="btn ok" id="caAuto" style="width:100%;margin-top:8px">🔧 Tout corriger (' + (w + b) + ") : je remplace les ⚠️ et ✗ par des morceaux qui marchent</button>" : "");
     const a = $("#caAuto"); if (a) a.onclick = autoAll;
   };
   const row = async (i, j) => {
     const r = $("#ca" + i + "_" + j); if (!r) return "gone";
     const s = manches[i].songs[j];
-    r.innerHTML = '<div class="pt">' + (j + 1) + ". " + esc(s.t) + ' – <span class="muted">' + esc(s.a) + '</span><br><span class="small muted">🔎 recherche…</span></div>';
+    r.innerHTML = '<div class="pt">' + (j + 1) + ". " + tt(s.t, s.a) + '<br><span class="small muted">🔎 recherche…</span></div>';
     const it = await pvResolve(s);
     let m = pvMatch(s, it), unplay = false;
     if (it && m !== "bad" && !(await pvProbe(it.url))) { m = "bad"; unplay = true; }
     if (!$("#ca" + i + "_" + j)) return "gone";
     stat[i + "_" + j] = m;
-    r.innerHTML = '<div class="pt">' + (j + 1) + ". " + esc(s.t) + ' – <span class="muted">' + esc(s.a) + '</span><br><span class="small ' + (m === "bad" ? "" : "muted") + '"' + (m === "bad" ? ' style="color:var(--ko)"' : "") + ">" +
-      (unplay ? "✗ trouvé mais illisible : " + esc(it.t) : it ? (m === "ok" ? "✓ " : "⚠️ ") + esc(it.t) + " – " + esc(it.a) + " (" + SRC[it.s] + ")" : "✗ introuvable") + "</span></div>" +
+    r.innerHTML = '<div class="pt">' + (j + 1) + ". " + tt(s.t, s.a) + '<br><span class="small ' + (m === "bad" ? "" : "muted") + '"' + (m === "bad" ? ' style="color:var(--ko)"' : "") + ">" +
+      (unplay ? "✗ trouvé mais illisible" + (BLR ? "" : " : " + esc(it.t)) : it ? (m === "ok" ? "✓ " : "⚠️ ") + (BLR ? "version trouvée" : esc(it.t) + " – " + esc(it.a)) + " (" + SRC[it.s] + ")" : "✗ introuvable") + "</span></div>" +
       (it ? '<button class="btn ghost sm" data-pp="1" data-url="' + esc(it.url) + '">▶</button>' : "") +
       (onChange ? '<button class="btn ghost sm" data-chg="1">Changer</button>' : "") +
       (onReplace && m !== "ok" ? '<button class="btn sm" data-rep="1">🎲 Autre morceau</button>' : "");
@@ -1612,18 +1613,18 @@ function pvCheckAll(manches, onChange, onReplace, lockedMsg) {
   };
   // Remplace chaque ✗ par un autre morceau du style, jusqu'à en trouver un (ou épuiser le style)
   const autoAll = async () => {
-    const todo = Object.keys(stat).filter((k) => stat[k] === "bad");
+    const todo = Object.keys(stat).filter((k) => stat[k] === "bad" || stat[k] === "warn");
     summary(true);
     for (const k of todo) {
       const [i, j] = k.split("_").map(Number);
-      for (let n = 0; n < 10 && stat[k] === "bad"; n++) {
+      for (let n = 0; n < 10 && stat[k] !== "ok"; n++) {
         if (!(await onReplace(i, j, true))) break;
         if ((await row(i, j)) === "gone") return;
       }
     }
     summary(false);
-    const left = Object.values(stat).filter((x) => x === "bad").length;
-    toast(left ? left + " morceau(x) toujours introuvable(s) : plus de morceaux de rechange dans ce style. Remplacez-le(s) à la main." : "Tous les morceaux sont trouvés 👍", 4500);
+    const left = Object.values(stat).filter((x) => x !== "ok").length;
+    toast(left ? left + " morceau(x) encore à revoir : plus de morceaux de rechange dans ce style. Remplacez-le(s) à la main." : "Tout est corrigé 👍", 4500);
   };
   openModal(h, async (box) => {
     $("#caX", box).onclick = close;
