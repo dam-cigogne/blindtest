@@ -600,7 +600,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-12-21-12h";
+const APP_V = "2026-12-21-13h";
 // 🔍 Pas de zoom involontaire (pincement à deux doigts, double toucher, champ de saisie) ; si l'écran est quand même zoomé, il revient à la normale
 (function () {
   // si l'écran est déjà zoomé, on laisse pincer pour pouvoir le rétrécir
@@ -916,9 +916,9 @@ const VENUES = {
 };
 function venueSync() { const st = (S.data && S.data.setup) || {}; if (!st.venue || S.venSynced === st.venue + st.venueSnd) return; S.venSynced = st.venue + st.venueSnd; if (LS.get("bt_venue", "") !== S.venSynced) { LS.set("bt_venue", S.venSynced); venueApplyLocal(st.venue, st.venueSnd); } }
 function venueOf() { const st = (S.data && S.data.setup) || {}; return st.venue || ""; }
-function venueTxt(st) { const v = st.venue; if (!v) return "pas encore choisi"; const x = VENUES[v]; return x[0] + " " + x[1] + (v === "none" ? (st.venueSnd === "all" ? " · son sur chaque téléphone" : " · son sur votre téléphone") : ""); }
+function venueTxt(st) { const v = st.venue; if (!v) return "pas encore choisi"; const x = VENUES[v]; return x[0] + " " + x[1] + (v === "big" ? "" : st.venueSnd === "dj" ? " · son sur le téléphone du DJ" : st.venueSnd === "all" ? " · son sur chaque téléphone" : " · son sur votre téléphone"); }
 function venueApplyLocal(v, snd) {
-  const mine = v === "other" || (v === "none"); // le téléphone de l'animateur fait le son
+  const mine = (v === "other" || v === "none") && snd !== "dj"; // le téléphone de l'animateur fait le son (sauf si c'est le DJ)
   LS.set("bt_sono", mine); LS.set("bt_qzhere", mine);
   if (mine) { LS.set("bt_audio", true); try { pvUnlock(); sfxUnlock(); } catch (e) {} }
 }
@@ -940,12 +940,13 @@ function venuePick() {
       $("#venX", b).onclick = () => { closeModal(); res(false); };
       $$("[data-ven]", b).forEach((x) => (x.onclick = async () => {
         const v = x.dataset.ven;
-        if (v !== "none") { closeModal(); res(await venueSet(v)); return; }
+        if (v === "big") { closeModal(); res(await venueSet(v)); return; }
         $$("[data-ven]", b).forEach((y) => y.classList.toggle("on", y === x));
         $("#venSnd", b).innerHTML = '<p style="margin:12px 0 6px"><b>🔈 Et le son (musique, voix des questions, bruitages) ?</b></p>' +
           '<button class="btn venb" data-vs="me"><span class="vi">🔊</span><span><b>De mon téléphone</b><br><span class="small">Tout le monde est dans la même pièce que moi.</span></span></button>' +
-          '<button class="btn venb" data-vs="all"><span class="vi">📱</span><span><b>De chaque téléphone</b><br><span class="small">Chacun entend sur son téléphone (joueurs éloignés, visio…).</span></span></button>';
-        $$("[data-vs]", b).forEach((y) => (y.onclick = async () => { closeModal(); res(await venueSet("none", y.dataset.vs)); }));
+          '<button class="btn venb" data-vs="dj"><span class="vi">🎧</span><span><b>Du téléphone du DJ</b><br><span class="small">Un DJ branché sur la sono : il se connecte en 🎧 DJ et le son part chez lui.</span></span></button>' +
+          (v === "none" ? '<button class="btn venb" data-vs="all"><span class="vi">📱</span><span><b>De chaque téléphone</b><br><span class="small">Chacun entend sur son téléphone (joueurs éloignés, visio…).</span></span></button>' : "");
+        $$("[data-vs]", b).forEach((y) => (y.onclick = async () => { closeModal(); res(await venueSet(v, y.dataset.vs)); }));
         $("#venSnd", b).scrollIntoView({ block: "nearest", behavior: "smooth" });
       }));
     });
@@ -1658,7 +1659,7 @@ const scrOn = () => !!(S.pub && S.pub.soundScreen); // 📺 le son sort de l'éc
 // 🔈 le son sort de ce téléphone d'équipe ? (jeu à distance)
 const teamSnd = () => { const p = S.pub, s = S.sess; if (!p || !s || s.role !== "team" || S.embed) return false; return p.sndMode === "all" || (p.sndMode === "remote" && (p.remoteIds || []).includes(s.teamId)); };
 const scrSono = () => !!(S.sess && ((S.sess.role === "screen" && scrOn() && !S.mirror) || teamSnd()));
-const venMine = () => S.sess && S.sess.role === "anim" && ["other", "none"].includes(venueOf()); // 📍 le choix « Où joue-t-on ? » décide : le son sort du téléphone de l'animateur
+const venMine = () => S.sess && S.sess.role === "anim" && ["other", "none"].includes(venueOf()) && (S.data.setup || {}).venueSnd !== "dj"; // 📍 le choix « Où joue-t-on ? » décide : le son sort du téléphone de l'animateur
 const venLine = () => '<p class="small sfxhere">🔊 <b>Le son sort de ce téléphone</b> (réglé par 📍 « Où joue-t-on ? » : ' + esc(venueTxt(S.data.setup)) + '). Rien à cocher. <a href="#" data-venpick>Changer</a></p>';
 const sonoOn = () => { const r = S.sess && S.sess.role; if (!scrOn() && venMine()) return audioOn(); return !scrOn() && audioOn() && (r === "dj" || r === "anim") && LS.get("bt_sono", r === "dj" || (r === "anim" && LS.get("bt_combo", false))); };
 const scrUrl = (p, k) => "/api/scraudio?m=" + p.m + "&k=" + k + "&r=" + p.runId + (ESSAI ? "&essai=1" : "");
