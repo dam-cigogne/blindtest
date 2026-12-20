@@ -4834,12 +4834,19 @@ function quickWizard(v) {
   });
   const step2 = () => openModal('<h3>➕ Nouvelle partie · 2/2 Les manches</h3>' +
     '<div class="row"><div style="flex:1"><label class="f">Manches</label><input id="qM" type="number" min="1" max="20" value="' + Q.nm + '"></div><div style="flex:1"><label class="f">Morceaux / questions par manche</label><input id="qK" type="number" min="1" max="15" value="' + Q.k + '"></div></div>' +
-    '<label class="f">Type de manches</label><select id="qMode"><option value="alt"' + (Q.mode === "alt" ? " selected" : "") + '>🔀 Une musique, une quiz, en alternance</option><option value="mus"' + (Q.mode === "mus" ? " selected" : "") + '>🎵 Musique seulement</option><option value="qz"' + (Q.mode === "qz" ? " selected" : "") + ">❓ Quiz seulement</option></select>" +
+    '<label class="f">Type de manches</label><select id="qMode"><option value="alt"' + (Q.mode === "alt" ? " selected" : "") + '>🔀 Une musique, une quiz, en alternance</option><option value="mus"' + (Q.mode === "mus" ? " selected" : "") + '>🎵 Musique seulement</option><option value="qz"' + (Q.mode === "qz" ? " selected" : "") + '>❓ Quiz seulement</option><option value="lib"' + (Q.mode === "lib" ? " selected" : "") + ">📚 Mes manches enregistrées</option></select>" +
+    '<div id="qLibW" style="display:none"><p class="small" style="margin:10px 0 4px"><b>📚 Touchez les manches dans l\'ordre voulu</b> <span class="muted">(un combo = toutes ses manches)</span></p><div id="qLib" class="dzchips"><span class="muted small">Chargement…</span></div></div>' +
     '<label class="f">Niveau</label><select id="qL">' + [[1, "🟢 Facile"], [2, "🟡 Normal"], [3, "🔴 Difficile"], [4, "💀 Hyper dur"]].map(([k, l]) => '<option value="' + k + '"' + (Q.lvl === k ? " selected" : "") + ">" + l + "</option>").join("") + "</select>" +
     '<div id="qMusW"><p class="small" style="margin:10px 0 4px"><b>🎵 Styles de musique</b> <span class="muted">(aucun = au hasard)</span></p>' + chips(musT, Q.mus, "qm") + "</div>" +
     '<div id="qQzW"><p class="small" style="margin:10px 0 4px"><b>❓ Thèmes de quiz</b> <span class="muted">(aucun = au hasard)</span></p>' + chips(qzT, Q.qz, "qq") + "</div>" +
     '<div class="row end"><button class="btn ghost" id="qB">⬅ Retour</button><button class="btn ok" id="qGo">✓ Créer la partie</button></div>', (b) => {
-    const vis = () => { const md = $("#qMode", b).value; $("#qMusW", b).style.display = md === "qz" ? "none" : ""; $("#qQzW", b).style.display = md === "mus" ? "none" : ""; };
+    Q.libSel = Q.libSel || [];
+    const vis = () => { const md = $("#qMode", b).value, lib = md === "lib"; $("#qMusW", b).style.display = md === "qz" || lib ? "none" : ""; $("#qQzW", b).style.display = md === "mus" || lib ? "none" : ""; $("#qLibW", b).style.display = lib ? "" : "none"; ["#qM", "#qK", "#qL"].forEach((k) => { const e = $(k, b); if (e) e.closest("div, label") && (e.disabled = lib); }); if (lib) loadLib(); };
+    let libL = null;
+    const drawLib = () => { const box = $("#qLib", b); if (!libL.length) { box.innerHTML = '<span class="muted small">Aucune manche enregistrée : dans 🎵 Manches, « 📚 Enregistrer » sur une manche ou tout le programme.</span>'; return; }
+      box.innerHTML = libL.map((x) => { const i = Q.libSel.indexOf(x.id); return '<button data-ql="' + x.id + '"' + (i >= 0 ? ' class="on"' : "") + ">" + (i >= 0 ? "<b>" + (i + 1) + ".</b> " : "") + (x.combo ? "🎛 " : "") + esc(x.name) + ' <small class="muted">(' + (x.combo ? plural(x.manches.length, "manche") : plural(x.manche.songs.length, "morceau", "morceaux")) + ")</small></button>"; }).join("");
+      $$("[data-ql]", box).forEach((y) => (y.onclick = () => { const id = y.dataset.ql, i = Q.libSel.indexOf(id); if (i >= 0) Q.libSel.splice(i, 1); else Q.libSel.push(id); drawLib(); })); };
+    const loadLib = async () => { if (libL) return drawLib(); try { libL = (await api("/mlib")).mlib || []; } catch (e) { libL = []; } Q.libSel = Q.libSel.filter((id) => libL.some((x) => x.id === id)); drawLib(); Q.libL = libL; };
     $("#qMode", b).onchange = vis; vis();
     $$("[data-qm]", b).forEach((x) => (x.onclick = () => { const id = x.dataset.qm, i = Q.mus.indexOf(id); if (i >= 0) Q.mus.splice(i, 1); else Q.mus.push(id); x.classList.toggle("on"); }));
     $$("[data-qq]", b).forEach((x) => (x.onclick = () => { const id = x.dataset.qq, i = Q.qz.indexOf(id); if (i >= 0) Q.qz.splice(i, 1); else Q.qz.push(id); x.classList.toggle("on"); }));
@@ -4847,7 +4854,8 @@ function quickWizard(v) {
     $("#qGo", b).onclick = async () => {
       Q.nm = Math.max(1, Math.min(20, Number($("#qM", b).value) || 6)); Q.k = Math.max(1, Math.min(15, Number($("#qK", b).value) || 5));
       Q.mode = $("#qMode", b).value; Q.lvl = Number($("#qL", b).value) || 2;
-      LS.set("bt_quick", Object.assign({}, Q, { title: "", arch: "" }));
+      if (Q.mode === "lib" && !(Q.libSel || []).length) return toast("📚 Touchez au moins une manche enregistrée", 3000);
+      LS.set("bt_quick", Object.assign({}, Q, { title: "", arch: "", libL: null }));
       $("#qGo", b).disabled = true; toast("➕ Création de la partie…", 4000);
       try { await api("/arch/new", { method: "POST", body: { name: has ? Q.arch : "", clearManches: true, newName: Q.title || "Blind test" } }); } catch (e) { $("#qGo", b).disabled = false; return toast(e.message, 4000); }
       S.draft = null; S.lastSig = ""; S.people = null; LS.del("bt_people"); await poll();
@@ -4870,6 +4878,12 @@ async function quickBuild(Q, musT, qzT) {
   if (Q.how && Q.how !== "quick") teams = []; // QR code unique ou liste : les équipes viennent après
   else if (Q.solo) teams = players.map((n, i) => ({ id: i + 1, name: n, code: code(), members: [n] }));
   else { const sh = qzShuffle(players); teams = Array.from({ length: Q.nt }, (_, i) => ({ id: i + 1, name: "Équipe " + (i + 1), code: code(), members: [] })); sh.forEach((n, i) => teams[i % Q.nt].members.push(n)); }
+  if (Q.mode === "lib") { // 📚 manches enregistrées, dans l'ordre choisi
+    const man0 = []; (Q.libSel || []).forEach((id) => { const x = (Q.libL || []).find((y) => y.id === id); if (!x) return; (x.combo ? x.manches : [x.manche]).forEach((m) => man0.push(clone(m))); });
+    S.draft.teams = teams; S.draft.manches = man0.slice(0, 20); saveDraft(true);
+    toast("➕ Partie prête : " + plural(S.draft.manches.length, "manche", "manches") + " enregistrées");
+    return;
+  }
   const pool = (sel, all) => qzShuffle(sel.length ? all.filter((t) => sel.includes(t.id)) : all);
   const pm = pool(Q.mus, musT), pq = pool(Q.qz, qzT), used = new Set(), man = [];
   for (let i = 0; i < Q.nm; i++) {
