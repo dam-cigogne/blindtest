@@ -600,7 +600,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-12-21-11h";
+const APP_V = "2026-12-21-12h";
 // 🔍 Pas de zoom involontaire (pincement à deux doigts, double toucher, champ de saisie) ; si l'écran est quand même zoomé, il revient à la normale
 (function () {
   // si l'écran est déjà zoomé, on laisse pincer pour pouvoir le rétrécir

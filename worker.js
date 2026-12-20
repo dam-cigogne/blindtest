@@ -11,7 +11,7 @@ const json = (o, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-const APP_V = "2026-12-21-11h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
+const APP_V = "2026-12-21-12h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
 const defaultSetup = () => ({
   name: "Blind test",
   codes: { anim: null, dj: null },
@@ -1040,6 +1040,7 @@ export class Soiree extends DurableObject {
         if (!body.show || !n) g.showTeams = false;
         else { g.showTeams = { mode: body.mode === "one" ? "one" : "all", i: Math.max(0, Math.min(n - 1, Number(body.i) || 0)) }; g.showRules = false; g.showQr = null; }
       } else if (act === "reveal") {
+        g.showStats = false; // 📊 le bilan laisse la place à ce qu'on annonce
         // révélation finale, une place à la fois (de la dernière à la première)
         g.reveal = Math.max(0, Math.min(this.setup.teams.length, Number(body.n) || 0));
         g.showRanking = true;
@@ -1053,15 +1054,18 @@ export class Soiree extends DurableObject {
         const sg = body.song && body.song.t ? { t: String(body.song.t).slice(0, 100), a: String(body.song.a || "").slice(0, 100) } : null;
         g.bgm = { song: sg, on: !!body.on, vol: Math.max(0.05, Math.min(1, Number(body.vol) || 0.35)), k: ["tubes", "fete", "electro", "latino"].includes(body.k) ? body.k : "tubes" };
       } else if (act === "showPhoto") {
+        g.showStats = false; // 📊 le bilan laisse la place à ce qu'on annonce
         // une photo d'équipe en plein écran sur l'écran géant (à tout moment)
         const t = this.setup.teams.find((x) => x.id === Number(body.id));
         g.showPhoto = t && this.photos[t.code] ? t.id : null;
       } else if (act === "finView") {
+        g.showStats = false; // 📊 le bilan laisse la place à ce qu'on annonce
         // fin de partie sur l'écran géant : classement, podium avec photos, ou grande affiche du vainqueur
         g.finView = ["podium", "poster"].includes(body.v) ? body.v : null;
         if (g.finView) { g.showRanking = true; g.tbShow = null; }
         if (g.finView === "podium") { g.podStep = 0; g.podLand = 0; }
       } else if (act === "podStep") {
+        g.showStats = false; // 📊 le bilan laisse la place à ce qu'on annonce
         g.podStep = Math.max(0, Math.min(3, Number(body.n) || 0)); g.podLand = 0;
       } else if (act === "land") {
         // la photo en plein écran descend dans le classement (révélation finale « rv<n> » ou classement de manche « rk<horodatage> »)
@@ -1069,6 +1073,7 @@ export class Soiree extends DurableObject {
       } else if (act === "podLand") {
         g.podLand = g.podStep || 0;
       } else if (act === "tbShow") {
+        g.showStats = false; // 📊 le bilan laisse la place à ce qu'on annonce
         // écran géant : annonce du morceau de départage pour les équipes à égalité
         const ids = Array.isArray(body.ids) ? body.ids.map(Number).filter((id) => this.setup.teams.some((t) => t.id === id)) : [];
         g.tbShow = body.show && ids.length > 1 ? { ids, place: Math.max(1, Number(body.place) || 1), hand: ids.indexOf(Number(body.hand)) >= 0 ? ids.indexOf(Number(body.hand)) : null } : null;
@@ -1083,6 +1088,7 @@ export class Soiree extends DurableObject {
       } else if (act === "showStats") {
         g.showStats = !!body.show;
       } else if (act === "showRanking") {
+        g.showStats = false; // 📊 le bilan laisse la place à ce qu'on annonce
         g.showRanking = !!body.show;
         if (g.showRanking) { g.rankAt = Date.now(); g.showTeams = false; g.showRules = false; g.showQr = null; } // relance l'animation
       } else if (act === "setk") {
