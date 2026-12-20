@@ -600,7 +600,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-12-21-10h";
+const APP_V = "2026-12-21-11h";
 // 🔍 Pas de zoom involontaire (pincement à deux doigts, double toucher, champ de saisie) ; si l'écran est quand même zoomé, il revient à la normale
 (function () {
   // si l'écran est déjà zoomé, on laisse pincer pour pouvoir le rétrécir
@@ -875,10 +875,10 @@ function myAnswerTap(m, k, j, v) {
 }
 // ✍️ Je joue aussi : écrire titre / artiste directement depuis 🎮 Jeu (recopié dans la feuille de mon équipe)
 function myRow(k) { const fr = $("#myF iframe"); let doc = null; try { doc = fr && fr.contentDocument; } catch (e) {} return doc && doc.querySelector('.arow[data-i="' + k + '"]'); }
-function myAnsHtml(man, k) {
-  const one = !!man.one, row = myRow(k), get = (c) => { const e = row && row.querySelector("." + c); return e ? e.value : ""; };
+function myAnsHtml(man, k, qz) {
+  const one = !!man.one || !!qz, row = myRow(k), c1 = qz ? ((row && row.querySelector("input") && row.querySelector("input").className.split(" ")[0]) || "ar") : "ar", get = (c) => { const e = row && row.querySelector("." + c); return e ? e.value : ""; };
   const inp = (id, c, ph) => '<input id="' + id + '" data-c="' + c + '" placeholder="' + esc(ph) + '" value="' + esc(get(c)) + '" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="100">';
-  return '<div class="myans"><b>✍️ Ma réponse · morceau ' + (k + 1) + "</b>" + (one ? inp("myA", "ar", man.label2) : inp("myT", "ti", "Titre") + inp("myA", "ar", man.label2 || "Artiste")) + '<div id="mySt" class="small muted">Écrivez ici : c\'est enregistré tout seul sur la feuille de votre équipe.</div></div>';
+  return '<div class="myans"><b>✍️ Ma réponse · ' + (qz ? "question " : "morceau ") + (k + 1) + "</b>" + (one ? inp("myA", c1, qz ? "Votre réponse" : man.label2) : inp("myT", "ti", "Titre") + inp("myA", "ar", man.label2 || "Artiste")) + '<div id="mySt" class="small muted">Écrivez ici : c\'est enregistré tout seul sur la feuille de votre équipe.</div></div>';
 }
 function bindMyAns(v, k) {
   $$(".myans input", v).forEach((i) => (i.oninput = () => {
@@ -3077,7 +3077,7 @@ function tabJeu(v) {
     const HIDEQ = BL && !d.pub.started; // 🙈 je joue aussi : je découvre la question en même temps que les autres
     if (QZ) h += '<div id="gReady"></div><div style="margin-top:10px" class="muted">❓ Question ' + (g.k + 1) + " / " + man.songs.length + '</div><div class="song"><div class="st' + (HIDEQ ? " bhid" : "") + '">' + (HIDEQ ? "🙈 Question cachée : lancez-la, vous la découvrirez en même temps que les autres" : esc(song.t)) + "</div>" +
       (song.ch && song.ch.length && !HIDEQ ? '<div class="qzch' + (BL ? " my" : "") + '">' + song.ch.map((c, j) => BL ? '<button data-myc="' + j + '" class="' + (S.myCh && S.myCh.key === g.m + ":" + g.k && S.myCh.j === j ? "me" : "") + '"><b>' + "ABCDEF"[j] + "</b> " + esc(c) + "</button>" : '<div class="' + (c === song.a ? "ok" : "") + '"><b>' + "ABCDEF"[j] + "</b> " + esc(c) + "</div>").join("") + "</div>" : "") +
-      '<div class="sa">' + (BL ? (song.ch && song.ch.length ? "🙈 Touchez votre réponse ci-dessus (équipe " + blindTeam().id + ")" : "🙈 Réponse cachée : répondez dans ✍️ Mes réponses") : "✓ Réponse : " + esc(song.a)) + "</div></div>" +
+      '<div class="sa">' + (BL ? (song.ch && song.ch.length ? "🙈 Touchez votre réponse ci-dessus (équipe " + blindTeam().id + ")" : (HIDEQ ? "" : myAnsHtml(man, g.k, true))) : "✓ Réponse : " + esc(song.a)) + "</div></div>" +
       '<div class="row ctlbar"><button class="btn ghost" id="gPrev" title="Revenir à la question précédente"' + (g.k === 0 ? " disabled" : "") + '>◀ Retour</button><button class="btn ok grow" id="gPlay">▶ Lancer la question</button><button class="btn alt" id="gNext"' + (g.k >= man.songs.length - 1 ? " disabled" : "") + ">▶▶</button></div>" +
       '<div id="aTimer" class="timer"></div>' + autoHtml() +
       '<p class="muted small">Le bouton vert affiche la question sur l\'écran et les téléphones et démarre le chrono' + ((st.qzSnd || {}).read !== false ? " (elle est lue à voix haute)" : "") + ". ▶▶ = question suivante. Temps et sons : ⚙️ Réglages → 🔊 Son & écrans.</p>" +
