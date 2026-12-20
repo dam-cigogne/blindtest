@@ -11,7 +11,7 @@ const json = (o, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-const APP_V = "2026-12-20-18h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
+const APP_V = "2026-12-20-19h"; // ⚠️ à changer à chaque publication (même valeur dans public/index.html)
 const defaultSetup = () => ({
   name: "Blind test",
   codes: { anim: null, dj: null },
@@ -323,6 +323,23 @@ export class Soiree extends DurableObject {
     this.photos = {}; this.joined = [];
   }
 
+  // 🤖 joueurs fictifs (mode démo) : leurs équipes répondent toutes seules au morceau lancé, juste ou pas
+  async robotsAnswer(g, cur) {
+    const fake = new Set(this.joined.filter((j) => j.fake).map((j) => normN(j.n))); if (!fake.size) return false;
+    const s0 = cur.songs[g.k]; if (!s0) return false;
+    const typo = (x) => (x.length > 4 ? x.slice(0, 2) + x.slice(3) : x + "x");
+    let any = false;
+    this.setup.teams.forEach((t) => {
+      if (!t.members.length || !t.members.every((m) => fake.has(normN(m)))) return;
+      const A = (this.answers[g.m] = this.answers[g.m] || {}), row = (A[t.id] = A[t.id] || cur.songs.map(() => ({ t: "", a: "" })));
+      const r = Math.random();
+      row[g.k] = s0.ch && s0.ch.length ? { t: r < 0.6 ? s0.a : s0.ch[Math.floor(Math.random() * s0.ch.length)], a: "" }
+        : r < 0.35 ? { t: s0.t, a: s0.a } : r < 0.55 ? { t: typo(s0.t), a: s0.a } : r < 0.7 ? { t: s0.t, a: "" } : r < 0.85 ? { t: "", a: s0.a } : { t: "aucune idée", a: "" };
+      any = true;
+    });
+    return any;
+  }
+
   // 👑 capitaine d'une équipe : choisi par l'animateur, sinon le 1er membre inscrit par QR code, sinon le 1er membre
   capOf(t) {
     if (!t || !t.members.length) return "";
@@ -631,7 +648,14 @@ export class Soiree extends DurableObject {
       if (typeof body.open === "boolean") { this.setup.joinOpen = body.open; if (body.open && !this.setup.joinCode) this.setup.joinCode = rndTok(5); }
       if (body.clear) { for (const j of this.joined) if (j.f) await this.ctx.storage.delete("face:" + j.pid); this.joined = []; }
       if (body.del) { await this.ctx.storage.delete("face:" + body.del); this.joined = this.joined.filter((j) => j.pid !== body.del); }
-      if (body.add) { const n = clip(String(body.add).replace(/\s+/g, " ").trim(), 60); if (normN(n).length >= 2 && !this.joined.some((x) => normN(x.n) === normN(n))) this.joined.push({ pid: rndTok(8), tok: rndTok(12), n, t: Date.now() }); }
+      if (body.add) {
+        const n = clip(String(body.add).replace(/\s+/g, " ").trim(), 60), face = String(body.face || "");
+        if (normN(n).length >= 2 && !this.joined.some((x) => normN(x.n) === normN(n))) {
+          const j = { pid: rndTok(8), tok: rndTok(12), n, t: Date.now() }; if (body.fake) j.fake = 1;
+          if (/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(face) && face.length < 122000) { await this.ctx.storage.put("face:" + j.pid, face); j.f = Date.now(); }
+          this.joined.push(j);
+        }
+      }
       await this.save("setup", "joined");
       return json({ ok: true });
     }
@@ -847,7 +871,7 @@ export class Soiree extends DurableObject {
         adjust: this.adjust,
         doubts: this.setup.manches.map((_, i) => this.doubtCount(i)),
         played: this.played,
-        joined: this.joined.map((j) => ({ pid: j.pid, n: j.n, f: j.f || 0 })),
+        joined: this.joined.map((j) => ({ pid: j.pid, n: j.n, f: j.f || 0, fake: j.fake || 0 })),
         // 📝 réponses en direct de la manche en cours, déjà jugées (pour la tablette de l'animateur)
         live: (() => {
           const g = this.game, cur = this.setup.manches[g.m];
@@ -952,6 +976,7 @@ export class Soiree extends DurableObject {
         return json({ error: "jeu non démarré" }, 409);
       } else if (act === "play") {
         g.started = true; g.phaseStart = Date.now(); g.showRanking = false; g.showPhoto = null; if (g.bgm) g.bgm.on = false; // la musique reprend : l'écran revient au jeu
+        if (cur && await this.robotsAnswer(g, cur)) await this.save("answers"); // 🤖 les joueurs fictifs répondent tout seuls
       } else if (act === "next") {
         if (cur && g.k < cur.songs.length - 1) { g.kPrev = g.k; g.kAt = Date.now(); g.k++; g.started = false; g.phaseStart = 0; }
       } else if (act === "prev") {

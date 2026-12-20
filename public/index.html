@@ -300,7 +300,7 @@ ol.pl{padding-left:22px;margin:6px 0}ol.pl li{margin:5px 0}ol.pl li.done{opacity
 .sti{font-size:3.4vw}.stt{font-size:1.5vw;color:var(--mu);font-weight:700}.stv{font-size:2.3vw;font-weight:900;margin:.4vw 0}.sts{font-size:1.4vw;color:var(--mu)}
 #jkBan{position:fixed;left:50%;top:4vh;transform:translate(-50%,-30vh);z-index:90;background:linear-gradient(90deg,#ff9f1a,#ff4fa3);color:#fff;font-weight:900;font-size:3vw;padding:1.4vw 3vw;border-radius:1.5vw;box-shadow:0 1vw 3vw rgba(0,0,0,.6);transition:transform .5s cubic-bezier(.2,1.4,.4,1);white-space:nowrap}#jkBan.show{transform:translate(-50%,0)}
 .jkc{margin:10px 12px}.tnav{display:flex;gap:6px;margin:8px 12px}.tnav button{flex:1;padding:10px;border-radius:12px;border:2px solid var(--line);background:transparent;color:inherit;font-weight:800;font-size:1rem}.tnav button.on{background:var(--pri);border-color:var(--pri);color:#fff}
-@media (orientation:portrait){html.mirror .scr{zoom:2;width:50vw;max-width:50vw;min-height:50vh}}html.mirror #scOut,html.mirror .appv{display:none!important}html.embed #out,html.embed .appv,html.embed .upd{display:none!important}#myF{display:none}#myF iframe{width:100%;height:calc(100vh - 118px);border:0;display:block;background:var(--bg)}.anim-my #view{display:none}.anim-my #myF{display:block}.blindc{border-color:#a970ff}.joinc{border-color:#2fd39a}.archc{border-color:#5aa2ff}.archcur{border-color:#2fd39a}.jself{display:flex;gap:12px;align-items:center;text-align:left;margin:10px 0;padding:10px;border:1px dashed var(--line);border-radius:14px}.jface{width:84px;height:84px;flex:none;border-radius:50%;background:rgba(255,255,255,.08);border:3px solid #ffb020;display:flex;align-items:center;justify-content:center;font-size:2.2rem;overflow:hidden}.jface img{width:100%;height:100%;object-fit:cover}.jface.ok{border-color:#2fd39a}.jface.need{animation:shk .5s}@keyframes shk{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}.myface{width:130px;height:130px;border-radius:50%;object-fit:cover;border:4px solid #2fd39a;margin:4px auto 6px;display:block}.jfc{width:22px;height:22px;border-radius:50%;object-fit:cover;margin-right:2px;vertical-align:middle}
+@media (orientation:portrait){html.mirror .scr{zoom:2;width:50vw;max-width:50vw;min-height:50vh}}html.mirror #scOut,html.mirror .appv{display:none!important}html.embed #out,html.embed .appv,html.embed .upd{display:none!important}#myF{display:none}#myF iframe{width:100%;height:calc(100vh - 118px);border:0;display:block;background:var(--bg)}.anim-my #view{display:none}.anim-my #myF{display:block}.blindc{border-color:#a970ff}.joinc{border-color:#2fd39a}.joinc .jstate{margin:8px 0;padding:8px 12px;border:1px solid #2fd39a;border-radius:12px;color:#2fd39a;font-size:.9rem;white-space:normal;overflow-wrap:anywhere}.jrow{flex-wrap:wrap;gap:8px}.jrow .btn{margin:0}.jlist .chip{max-width:100%;white-space:normal;overflow-wrap:anywhere}html,body{overflow-x:hidden}.archc{border-color:#5aa2ff}.archcur{border-color:#2fd39a}.jself{display:flex;gap:12px;align-items:center;text-align:left;margin:10px 0;padding:10px;border:1px dashed var(--line);border-radius:14px}.jface{width:84px;height:84px;flex:none;border-radius:50%;background:rgba(255,255,255,.08);border:3px solid #ffb020;display:flex;align-items:center;justify-content:center;font-size:2.2rem;overflow:hidden}.jface img{width:100%;height:100%;object-fit:cover}.jface.ok{border-color:#2fd39a}.jface.need{animation:shk .5s}@keyframes shk{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}.myface{width:130px;height:130px;border-radius:50%;object-fit:cover;border:4px solid #2fd39a;margin:4px auto 6px;display:block}.jfc{width:22px;height:22px;border-radius:50%;object-fit:cover;margin-right:2px;vertical-align:middle}
 .btlogo{display:flex;justify-content:center}.btlogo img{width:min(40vw,58vh);height:auto;aspect-ratio:1;animation:lgIn 1.1s cubic-bezier(.2,1.5,.4,1) both,lgPulse 3.2s ease-in-out 1.1s infinite}.btlogo.md img{width:min(28vw,38vh)}.btlogo.sm img{width:min(18vw,22vh)}.btlogo.ph img{width:min(46vw,190px)}
 @keyframes lgIn{0%{opacity:0;transform:scale(.2) rotate(-25deg)}70%{opacity:1;transform:scale(1.08) rotate(3deg)}100%{opacity:1;transform:none}}@keyframes lgPulse{0%,100%{transform:scale(.97);filter:drop-shadow(0 0 10px #ffd35c55)}50%{transform:scale(1.03);filter:drop-shadow(0 0 38px #ffd35cbb)}}
 .lobon .nm{display:none}.jlob{display:flex;flex-direction:column;height:94vh;padding:2vh 3vw 1vh;box-sizing:border-box;gap:2vh}
@@ -597,7 +597,7 @@ function pageVersion() {
   fetch("/", { method: "HEAD", cache: "no-store" }).then((r) => checkVersion(r.headers.get("etag") || r.headers.get("last-modified") || "")).catch(() => {});
 }
 // l'écran géant se recharge tout seul, les téléphones proposent de mettre à jour
-const APP_V = "2026-12-20-18h";
+const APP_V = "2026-12-20-19h";
 // 🔍 Pas de zoom involontaire (pincement à deux doigts, double toucher, champ de saisie) ; si l'écran est quand même zoomé, il revient à la normale
 (function () {
   // si l'écran est déjà zoomé, on laisse pincer pour pouvoir le rétrécir
@@ -3731,11 +3731,11 @@ function joinUrl() { const st = S.data && S.data.setup; return st && st.joinCode
 function joinCard() {
   const st = S.data.setup, J = S.data.joined || [], open = !!st.joinOpen, locked = !!S.draft.teamsLocked && S.draft.teams.length > 0;
   return '<div class="card joinc"><h3>📲 Inscription avec un seul QR code</h3><p class="small">Un seul QR code, sur l\'écran géant ou sur votre téléphone : chacun le scanne et tape son prénom et son nom. Ensuite, <b>chacun pour soi</b> (1 joueur = 1 équipe) ou <b>tirage des équipes</b> avec un 👑 capitaine qui écrit les réponses.</p>' +
-    (open ? '<p class="chip ok" style="display:inline-block">🟢 Inscriptions ouvertes : le QR code est affiché sur l\'écran géant</p><div class="row"><button class="btn alt" id="jMe">📱 Montrer le QR sur mon téléphone</button><button class="btn ghost" id="jClose">⏹ Fermer</button></div>' : '<button class="btn big" id="jOpen">▶ Ouvrir les inscriptions</button>') +
+    (open ? '<p class="jstate">🟢 Inscriptions ouvertes : le QR code est affiché sur l\'écran géant</p><div class="row jrow"><button class="btn alt grow" id="jMe">📱 Montrer le QR</button><button class="btn ghost" id="jClose">⏹ Fermer</button></div>' : '<button class="btn big" id="jOpen">▶ Ouvrir les inscriptions</button>') +
     (myJoin() ? '<p class="small">🙋 Vous jouez aussi : <b>' + esc(myJoin().n) + "</b></p>" : '<button class="btn ghost" id="jMine">🙋 Moi aussi je joue (pseudo + selfie)</button>') +
     (open ? '<div class="row" style="align-items:center;margin:8px 0 0"><span class="small grow">🎵 Musique d\'attente : ' + (st.lobbyMus !== false ? (scrOn() ? "sur l\'écran géant" : sonoOn() ? "sur ce téléphone (sono)" : "<b style=\"color:#ff9f1a\">aucun appareil réglé pour le son</b>") : "coupée") + '</span><button class="btn ghost sm" id="jMus">' + (st.lobbyMus !== false ? "🔇 Couper" : "🎵 Lancer") + "</button></div>" +
       (st.lobbyMus !== false && !scrOn() && !sonoOn() ? '<label class="row small" style="margin:4px 0"><input type="checkbox" id="jHere" style="width:auto"><span style="flex:1">🔊 La faire sortir de CE téléphone (branché à l\'enceinte)</span></label>' : "") : "") +
-    '<p style="margin:10px 0 4px"><b>👥 ' + plural(J.length, "inscrit") + "</b>" + (J.length ? ' <button class="btn ghost sm" id="jAdd">➕ Ajouter quelqu\'un</button> <button class="btn ghost sm" id="jClr">🗑 Vider</button>' : ' <button class="btn ghost sm" id="jAdd">➕ Ajouter quelqu\'un</button>') + '</p><div class="jlist">' +
+    '<p style="margin:12px 0 6px"><b>👥 ' + plural(J.length, "inscrit") + '</b></p><div class="row jrow" style="margin:0 0 8px"><button class="btn ghost sm" id="jAdd">➕ Ajouter</button><button class="btn ghost sm" id="jFake">🤖 Joueurs fictifs</button>' + (J.length ? '<button class="btn ghost sm" id="jClr">🗑 Vider</button>' : "") + '</div><div class="jlist">' +
     J.map((j) => '<span class="chip">' + (j.f ? '<img class="jfc" src="/api/face?p=' + j.pid + "&v=" + j.f + ESSAI_Q + '" alt="">' : "") + esc(j.n) + ' <button class="jx" data-jdel="' + j.pid + '" title="Retirer">✕</button></span>').join(" ") + "</div>" +
     (J.length ? '<div class="row" style="margin-top:10px"><button class="btn" id="jSolo"' + (locked ? " disabled" : "") + '>👤 Chacun pour soi (' + J.length + ' joueurs)</button><button class="btn alt" id="jTeams"' + (locked ? " disabled" : "") + '>🎲 Faire des équipes avec ces ' + J.length + "</button></div>" : "") + "</div>";
 }
@@ -3745,6 +3745,13 @@ function bindJoin(v) {
   if ($("#jClose")) $("#jClose").onclick = () => ctl({ open: false }, "Inscriptions fermées");
   if ($("#jMe")) $("#jMe").onclick = () => joinQrBig();
   if ($("#jMine")) $("#jMine").onclick = () => myJoinForm(v);
+  if ($("#jFake")) $("#jFake").onclick = async () => {
+    const n = Math.max(1, Math.min(30, Number(await ask("🤖 Combien de joueurs fictifs (pour tester) ?", { type: "number", numeric: true, value: "3" })) || 0)); if (!n) return;
+    const taken = new Set((S.data.joined || []).map((j) => j.n)), pool = FAKE_N.filter((x) => !taken.has(x));
+    toast("🤖 Création de " + n + " joueurs fictifs…", 3000);
+    for (let i = 0; i < n && i < pool.length; i++) { try { await api("/joinctl", { method: "POST", body: { add: pool[i], face: fakeFace(pool[i], FAKE_N.indexOf(pool[i])), fake: true } }); } catch (e) { toast(e.message); break; } }
+    S.lastSig = ""; await poll(); tabEquipes(v); toast("🤖 " + n + " joueurs fictifs ajoutés : pendant la partie, « 🧪 Réponses d'essai » répond à leur place", 4500);
+  };
   if ($("#jMus")) $("#jMus").onclick = () => ctl({ mus: S.data.setup.lobbyMus === false }, S.data.setup.lobbyMus === false ? "🎵 Musique d'attente lancée" : "🔇 Musique d'attente coupée");
   if ($("#jHere")) $("#jHere").onchange = (e) => { if (!e.target.checked) return; LS.set("bt_audio", true); LS.set("bt_sono", true); try { pvUnlock(); sfxUnlock(); } catch (x) {} toast("🔊 La musique sort de ce téléphone"); S.lastSig = ""; sonoSync(); tabEquipes(v); };
   if ($("#jAdd")) $("#jAdd").onclick = async () => { const n = await ask("Prénom et nom", { placeholder: "Ex. Marc Dupont" }); if (n && n.trim()) ctl({ add: n.trim() }, "✓ Ajouté"); };
@@ -3765,6 +3772,16 @@ function bindJoin(v) {
     const b = $("#bDraw"); if (b) b.scrollIntoView({ block: "center", behavior: "smooth" });
     toast("✓ Liste prête : choisissez la taille des équipes puis 🎲 Tirer au sort", 4000);
   };
+}
+// 🤖 joueurs fictifs (mode démo) : un nom + un avatar dessiné par l'appli
+const FAKE_N = ["Rita Robot", "Max Robot", "Lulu Robot", "Gégé Robot", "Zoé Robot", "Momo Robot", "Fifi Robot", "Titi Robot", "Nono Robot", "Kiki Robot", "Bibi Robot", "Lola Robot", "Jojo Robot", "Dédé Robot", "Mimi Robot", "Popo Robot", "Riri Robot", "Sissi Robot", "Tata Robot", "Vivi Robot", "Yoyo Robot", "Zaza Robot", "Coco Robot", "Didi Robot", "Gigi Robot", "Hugo Robot", "Lili Robot", "Mumu Robot", "Pépé Robot", "Toto Robot"];
+function fakeFace(name, i) {
+  const c = document.createElement("canvas"); c.width = c.height = 320; const g = c.getContext("2d"), hue = (i * 47 + 20) % 360;
+  g.fillStyle = "hsl(" + hue + ",70%,55%)"; g.fillRect(0, 0, 320, 320);
+  g.fillStyle = "hsl(" + hue + ",60%,32%)"; g.beginPath(); g.arc(160, 390, 160, 0, Math.PI * 2); g.fill();
+  g.font = "170px system-ui, 'Apple Color Emoji', 'Segoe UI Emoji', sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillText(["🤖", "👽", "🐵", "🦊", "🐼", "🐸", "🐯", "🐶", "🐱", "🦁"][i % 10], 160, 150);
+  return c.toDataURL("image/jpeg", 0.8);
 }
 function joinQrBig() {
   const u = joinUrl(); if (!u) return;
